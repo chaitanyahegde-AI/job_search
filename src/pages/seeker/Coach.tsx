@@ -52,7 +52,7 @@ export function Coach() {
         {msgs.length === 0 && !s.running && (
           <div className="grid gap-3 sm:grid-cols-2">
             {STARTERS.map((q) => (
-              <button key={q} onClick={() => send(q)} className="rounded-2xl bg-white p-4 text-left text-sm shadow-sm ring-1 ring-zinc-200 transition hover:ring-brand-400 dark:bg-zinc-900 dark:ring-zinc-800">
+              <button key={q} onClick={() => send(q)} className="rounded-2xl bg-white p-4 text-left text-sm shadow-sm ring-1 ring-zinc-200 transition hover:ring-brand-400 dark:bg-ink dark:ring-zinc-800">
                 {q}
               </button>
             ))}
@@ -62,7 +62,7 @@ export function Coach() {
           <Bubble key={i} m={m} />
         ))}
         {s.running && (
-          <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-white px-4 py-3 shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800">
+          <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-white px-4 py-3 shadow-sm ring-1 ring-zinc-200 dark:bg-ink dark:ring-zinc-800">
             {s.text ? <Markdown text={s.text} /> : <Spinner label={s.status || "Thinking…"} className="text-zinc-500" />}
           </div>
         )}
@@ -74,7 +74,7 @@ export function Coach() {
           e.preventDefault();
           send(input);
         }}
-        className="flex items-end gap-2 rounded-2xl bg-white p-2 shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800"
+        className="flex items-end gap-2 rounded-2xl bg-white p-2 shadow-sm ring-1 ring-zinc-200 dark:bg-ink dark:ring-zinc-800"
       >
         <Textarea
           rows={2}
@@ -98,7 +98,7 @@ export function Coach() {
 function Bubble({ m }: { m: Msg }) {
   const me = m.role === "user";
   return (
-    <div className={cx("max-w-[85%] rounded-2xl px-4 py-3 text-sm", me ? "ml-auto rounded-tr-sm bg-brand-600 whitespace-pre-wrap text-white" : "rounded-tl-sm bg-white shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800")}>
+    <div className={cx("max-w-[85%] rounded-2xl px-4 py-3 text-sm", me ? "ml-auto rounded-tr-sm bg-brand-500 whitespace-pre-wrap text-white" : "rounded-tl-sm bg-white shadow-sm ring-1 ring-zinc-200 dark:bg-ink dark:ring-zinc-800")}>
       {me ? m.content : <Markdown text={m.content} />}
       {m.sources && <Sources sources={m.sources} />}
     </div>

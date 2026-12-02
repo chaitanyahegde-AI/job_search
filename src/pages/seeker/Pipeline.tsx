@@ -34,13 +34,13 @@ export function Pipeline() {
         actions={
           <>
             <Input placeholder="Filter…" value={filter} onChange={(e) => setFilter(e.target.value)} className="w-44" />
-            <Button onClick={() => setAdding(true)}>+ Add job</Button>
+            <Button icon="add" onClick={() => setAdding(true)}>Add job</Button>
           </>
         }
       />
       {adding && <AddJob onClose={() => setAdding(false)} />}
       {jobs.length === 0 ? (
-        <EmptyState icon="▤" title="No applications yet" body="Add a job you're interested in, or use Find jobs to discover some." action={<Button onClick={() => setAdding(true)}>Add your first job</Button>} />
+        <EmptyState icon={<span className="icon text-3xl">work</span>} title="No applications yet" body="Add a job you're interested in, or use Find jobs to discover some." action={<Button onClick={() => setAdding(true)}>Add your first job</Button>} />
       ) : (
         <div className="-mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-4 sm:mx-0 sm:px-0">
           {STATUSES.map((s) => {
@@ -48,7 +48,7 @@ export function Pipeline() {
             return (
               <div
                 key={s}
-                className="flex w-72 shrink-0 snap-start flex-col gap-3 rounded-2xl bg-zinc-100 p-3 dark:bg-zinc-900"
+                className="flex w-72 shrink-0 snap-start flex-col gap-3 rounded-2xl bg-zinc-100 p-3 dark:bg-ink"
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={() => {
                   if (dragId) move(dragId, s);

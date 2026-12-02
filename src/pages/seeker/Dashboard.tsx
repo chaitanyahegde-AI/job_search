@@ -1,10 +1,18 @@
 import { useEffect, useState } from "react";
-import { api, STATUSES, type InterviewSession, type ResumeReview, type Suggestions } from "../../api";
+import { api, STATUSES, type InterviewSession, type JobStatus, type ResumeReview, type Suggestions } from "../../api";
 import { useApp } from "../../state";
 import { href, navigate } from "../../router";
-import { Badge, Button, Card, ErrorBox, PageHeader, ScoreBar, ScorePill, SectionLabel, cx, useAction } from "../../components/ui";
+import { Badge, Button, Card, ErrorBox, Icon, PageHeader, ScorePill, ScoreRing, cx, useAction } from "../../components/ui";
 
 const CACHE = "shadowme.suggestions";
+const STAGE_BAR: Record<JobStatus, string> = {
+  saved: "bg-zinc-500",
+  applied: "bg-brand-500",
+  interview: "bg-amber-500",
+  offer: "bg-emerald-500",
+  rejected: "bg-red-500",
+};
+const toneText = (s: number) => (s >= 75 ? "text-emerald-700 dark:text-emerald-300" : s >= 50 ? "text-amber-700 dark:text-amber-300" : "text-red-700 dark:text-red-300");
 
 export function Dashboard() {
   const { jobs, profile, openJob } = useApp();
@@ -26,8 +34,8 @@ export function Dashboard() {
 
   const graded = interviews.filter((i) => i.report);
   const avgInterview = graded.length ? Math.round(graded.reduce((a, i) => a + i.report!.overallScore, 0) / graded.length) : null;
-  const applied = jobs.filter((j) => j.status !== "saved").length;
-  const counts = Object.fromEntries(STATUSES.map((s) => [s, jobs.filter((j) => j.status === s).length]));
+  const counts = Object.fromEntries(STATUSES.map((s) => [s, jobs.filter((j) => j.status === s).length])) as Record<JobStatus, number>;
+  const applied = jobs.length - counts.saved;
 
   async function getSuggestions() {
     const s = await action.run(api.suggestions);
@@ -47,29 +55,44 @@ export function Dashboard() {
     { done: jobs.length > 0, label: "Track a job you want", to: "/app/pipeline" },
   ];
   const progress = steps.filter((s) => s.done).length;
+  const pct = Math.round((progress / steps.length) * 100);
 
   return (
     <>
-      <PageHeader title={first ? `Welcome back, ${first}` : "Welcome to ShadowMe"} subtitle="Your search at a glance and what to do next." actions={<Button onClick={() => navigate("/app/interview")}>Start mock interview</Button>} />
+      <PageHeader
+        title={first ? `Welcome back, ${first}` : "Welcome to ShadowMe"}
+        subtitle="Your job search and interview readiness at a glance."
+        actions={
+          <Button icon="mic" onClick={() => navigate("/app/interview")}>
+            Start mock interview
+          </Button>
+        }
+      />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat label="Resume score" value={review ? review.overallScore : "–"} hint={review ? `ATS ${review.atsScore}` : "Not reviewed yet"} />
-        <Stat label="Mock interviews" value={interviews.length} hint={avgInterview != null ? `Avg score ${avgInterview}` : "None graded yet"} />
+        <Stat label="Resume score" value={review?.overallScore ?? "–"} hint={review ? `ATS ${review.atsScore}` : "Not reviewed yet"} hintClass={review ? toneText(review.atsScore) : undefined} ring={review?.overallScore} />
+        <Stat label="Mock interviews" value={interviews.length} hint={avgInterview != null ? `Avg score ${avgInterview}` : "None graded yet"} hintClass={avgInterview != null ? toneText(avgInterview) : undefined} ring={avgInterview ?? undefined} />
         <Stat label="Applications" value={applied} hint={`${jobs.length} tracked`} />
-        <Stat label="Interviews / offers" value={`${counts.interview} / ${counts.offer}`} hint="From your tracker" />
+        <Stat label="Interviews / offers" value={`${counts.interview} / ${counts.offer}`} hint={counts.interview ? `${counts.interview} active round${counts.interview > 1 ? "s" : ""}` : "From your tracker"} hintClass={counts.interview ? "text-emerald-700 dark:text-emerald-300" : undefined} />
       </div>
 
       {progress < steps.length && (
-        <Card className="mt-6" title={`Get set up · ${progress}/${steps.length}`}>
-          <div className="mb-4">
-            <ScoreBar progress score={(progress / steps.length) * 100} />
+        <Card className="mt-6">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="font-semibold">
+              Get set up · {progress}/{steps.length}
+            </h2>
+            <span className="text-sm text-brand-600 tabular-nums dark:text-brand-300">{pct}% complete</span>
           </div>
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <div className="h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800">
+            <div className="h-full rounded-full bg-brand-500 transition-all duration-300" style={{ width: `${pct}%` }} />
+          </div>
+          <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {steps.map((s) => (
               <li key={s.label}>
-                <a href={href(s.to)} className={cx("flex items-center gap-3 rounded-lg px-3 py-2 text-sm ring-1 transition", s.done ? "text-zinc-400 ring-zinc-100 line-through dark:ring-zinc-800" : "font-medium ring-zinc-200 hover:ring-brand-400 dark:ring-zinc-700")}>
-                  <span className={cx("grid size-5 place-items-center rounded-full text-[10px] text-white", s.done ? "bg-emerald-500" : "bg-zinc-300 dark:bg-zinc-700")}>{s.done ? "✓" : ""}</span>
-                  {s.label}
+                <a href={href(s.to)} className={cx("flex items-center gap-2 text-sm", s.done ? "text-zinc-400" : "font-medium hover:text-brand-600")}>
+                  <Icon name={s.done ? "check_circle" : "radio_button_unchecked"} filled={s.done} className={s.done ? "text-emerald-500" : "text-zinc-400"} />
+                  <span className={cx(s.done && "line-through")}>{s.label}</span>
                 </a>
               </li>
             ))}
@@ -77,12 +100,16 @@ export function Dashboard() {
         </Card>
       )}
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+      <div className="mt-6 grid items-start gap-6 lg:grid-cols-3">
         <Card
           className="lg:col-span-2"
-          title="AI suggestions"
+          title={
+            <span className="flex items-center gap-2">
+              <Icon name="auto_awesome" className="text-brand-500" /> AI suggestions
+            </span>
+          }
           actions={
-            <Button size="sm" onClick={getSuggestions} loading={action.busy}>
+            <Button variant="secondary" size="sm" icon="refresh" onClick={getSuggestions} loading={action.busy}>
               {sugg ? "Refresh" : "Get suggestions"}
             </Button>
           }
@@ -91,43 +118,50 @@ export function Dashboard() {
           {!sugg && !action.busy && <p className="text-sm text-zinc-500">The AI reviews your resume, applications and mock-interview results, then tells you what to do this week.</p>}
           {sugg && (
             <div className="space-y-6">
-              <p className="text-sm text-zinc-700 dark:text-zinc-300">{sugg.summary}</p>
+              <p className="text-sm leading-6 text-zinc-700 dark:text-zinc-300">{sugg.summary}</p>
               <div>
-                <SectionLabel>Next actions</SectionLabel>
-                <ul className="space-y-2">
-                  {sugg.nextActions.map((a, i) => (
-                    <li key={i} className="flex gap-3 rounded-xl p-3 ring-1 ring-zinc-200 dark:ring-zinc-800">
-                      <Badge color={a.priority === "high" ? "red" : a.priority === "medium" ? "amber" : "zinc"}>{a.priority}</Badge>
-                      <div className="min-w-0 text-sm">
-                        <p className="font-semibold">{a.title}</p>
-                        <p className="text-zinc-600 dark:text-zinc-400">{a.detail}</p>
-                        {a.jobId && jobs.some((j) => j.id === a.jobId) && (
-                          <button className="mt-1 text-xs font-semibold text-brand-600" onClick={() => openJob(a.jobId)}>
+                <h3 className="mb-3 font-semibold">Next actions</h3>
+                <ul className="space-y-3">
+                  {sugg.nextActions.map((a, i) => {
+                    const hasJob = a.jobId && jobs.some((j) => j.id === a.jobId);
+                    return (
+                      <li key={i} className="flex items-center gap-4 rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-950">
+                        <div className="min-w-0 flex-1 text-sm">
+                          <p className="flex flex-wrap items-center gap-2 font-semibold">
+                            <Badge color={a.priority === "high" ? "red" : a.priority === "medium" ? "amber" : "zinc"}>{a.priority}</Badge>
+                            {a.title}
+                          </p>
+                          <p className="mt-1 text-zinc-600 dark:text-zinc-400">{a.detail}</p>
+                        </div>
+                        {hasJob && (
+                          <button className="shrink-0 text-sm font-medium text-brand-600 dark:text-brand-300" onClick={() => openJob(a.jobId)}>
                             Open job →
                           </button>
                         )}
-                      </div>
-                    </li>
-                  ))}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
-              <div className="grid gap-6 sm:grid-cols-2">
+              <div className="grid gap-6 border-t border-zinc-200 pt-5 sm:grid-cols-2 dark:border-zinc-800">
                 <div>
-                  <SectionLabel>Roles to consider</SectionLabel>
-                  <ul className="space-y-2 text-sm">
+                  <h3 className="mb-3 font-semibold">Roles to consider</h3>
+                  <ul className="space-y-3 text-sm">
                     {sugg.roleIdeas.map((r, i) => (
                       <li key={i}>
-                        <span className="font-semibold">{r.title}</span> <span className="text-zinc-600 dark:text-zinc-400">{r.why}</span>
+                        <p className="font-medium">{r.title}</p>
+                        <p className="text-zinc-600 dark:text-zinc-400">{r.why}</p>
                       </li>
                     ))}
                   </ul>
                 </div>
                 <div>
-                  <SectionLabel>Skills to build</SectionLabel>
-                  <ul className="space-y-2 text-sm">
+                  <h3 className="mb-3 font-semibold">Skills to build</h3>
+                  <ul className="space-y-3 text-sm">
                     {sugg.skillsToBuild.map((s, i) => (
                       <li key={i}>
-                        <span className="font-semibold">{s.skill}</span> <span className="text-zinc-600 dark:text-zinc-400">{s.why}</span>
+                        <p className="font-medium">{s.skill}</p>
+                        <p className="text-zinc-600 dark:text-zinc-400">{s.why}</p>
                       </li>
                     ))}
                   </ul>
@@ -138,36 +172,41 @@ export function Dashboard() {
         </Card>
 
         <div className="space-y-6">
-          <Card title="Recent mock interviews" actions={<a className="text-sm font-semibold text-brand-600" href={href("/app/interview")}>All</a>}>
+          <Card title="Recent mock interviews" actions={<a className="text-sm font-medium text-brand-600 dark:text-brand-300" href={href("/app/interview")}>All</a>}>
             {interviews.length === 0 ? (
               <p className="text-sm text-zinc-500">No interviews yet.</p>
             ) : (
-              <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
+              <ul className="-mx-2 space-y-1">
                 {interviews.slice(0, 4).map((i) => (
                   <li key={i.id}>
-                    <a href={href(`/app/interview/${i.id}`)} className="flex items-center justify-between gap-3 py-2.5 text-sm hover:text-brand-600">
+                    <a href={href(`/app/interview/${i.id}`)} className="flex items-center justify-between gap-3 rounded-lg px-2 py-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
                       <span className="min-w-0">
-                        <span className="block truncate font-medium">{i.setup.role}</span>
-                        <span className="text-xs text-zinc-500 capitalize">
-                          {i.setup.type} · {new Date(i.createdAt).toLocaleDateString()}
+                        <span className="block truncate text-sm font-medium">
+                          {i.setup.role}
+                          {i.setup.company && ` · ${i.setup.company}`}
+                        </span>
+                        <span className="text-sm text-zinc-500 capitalize">
+                          {i.setup.type} · {new Date(i.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
                         </span>
                       </span>
-                      {i.report ? <ScorePill score={i.report.overallScore} /> : <Badge>in progress</Badge>}
+                      {i.report ? <ScorePill score={i.report.overallScore} /> : <Badge color="brand">in progress</Badge>}
                     </a>
                   </li>
                 ))}
               </ul>
             )}
           </Card>
-          <Card title="Applications" actions={<a className="text-sm font-semibold text-brand-600" href={href("/app/pipeline")}>Open</a>}>
-            <ul className="space-y-2.5 text-sm">
+          <Card title="Applications" actions={<a className="text-sm font-medium text-brand-600 dark:text-brand-300" href={href("/app/pipeline")}>Open</a>}>
+            <ul className="space-y-3 text-sm">
               {STATUSES.map((s) => (
-                <li key={s} className="grid grid-cols-[80px_1fr_24px] items-center gap-3">
-                  <span className="capitalize text-zinc-600 dark:text-zinc-400">{s}</span>
-                  <div className="h-2 rounded-full bg-zinc-100 dark:bg-zinc-800">
-                    <div className="h-2 rounded-full bg-brand-500" style={{ width: `${jobs.length ? (counts[s] / jobs.length) * 100 : 0}%` }} />
+                <li key={s}>
+                  <div className="mb-1 flex justify-between">
+                    <span className="capitalize">{s}</span>
+                    <span className="tabular-nums text-zinc-600 dark:text-zinc-400">{counts[s]}</span>
                   </div>
-                  <span className="text-right font-semibold tabular-nums">{counts[s]}</span>
+                  <div className="h-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800">
+                    <div className={cx("h-full rounded-full", STAGE_BAR[s])} style={{ width: `${jobs.length ? (counts[s] / jobs.length) * 100 : 0}%` }} />
+                  </div>
                 </li>
               ))}
             </ul>
@@ -178,12 +217,19 @@ export function Dashboard() {
   );
 }
 
-function Stat({ label, value, hint }: { label: string; value: string | number; hint: string }) {
+function Stat({ label, value, hint, hintClass, ring }: { label: string; value: string | number; hint: string; hintClass?: string; ring?: number }) {
   return (
-    <div className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800">
-      <p className="text-sm text-zinc-500">{label}</p>
-      <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums">{value}</p>
-      <p className="mt-1 text-xs text-zinc-500">{hint}</p>
+    <div className="flex items-center justify-between gap-3 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-zinc-200 dark:bg-ink dark:ring-zinc-800">
+      <div className="min-w-0">
+        <p className="text-sm text-zinc-500">{label}</p>
+        <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">{value}</p>
+        <p className={cx("mt-1 text-sm", hintClass ?? "text-zinc-500")}>{hint}</p>
+      </div>
+      {ring != null && (
+        <div className="hidden sm:block">
+          <ScoreRing score={ring} size={56} />
+        </div>
+      )}
     </div>
   );
 }

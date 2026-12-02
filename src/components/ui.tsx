@@ -9,20 +9,46 @@ export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Bool
 
 type Variant = "primary" | "secondary" | "ghost" | "danger";
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-brand-600 text-white shadow-sm hover:bg-brand-500 focus-visible:outline-brand-600",
-  secondary: "bg-white text-zinc-900 ring-1 ring-inset ring-zinc-300 hover:bg-zinc-50 dark:bg-zinc-900 dark:text-zinc-100 dark:ring-zinc-700 dark:hover:bg-zinc-800",
+  primary: "bg-brand-700 text-white shadow-sm hover:bg-brand-600 focus-visible:outline-brand-600 dark:bg-brand-200 dark:text-brand-950 dark:hover:bg-brand-100",
+  secondary: "bg-white text-zinc-900 ring-1 ring-inset ring-zinc-300 hover:bg-zinc-50 dark:bg-ink dark:text-zinc-100 dark:ring-zinc-700 dark:hover:bg-zinc-800",
   ghost: "text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800",
   danger: "text-red-600 ring-1 ring-inset ring-red-200 hover:bg-red-50 dark:text-red-400 dark:ring-red-900 dark:hover:bg-red-950",
 };
+
+export function Icon({ name, className, filled }: { name: string; className?: string; filled?: boolean }) {
+  return (
+    <span className={cx("icon", filled && "filled", className)} aria-hidden>
+      {name}
+    </span>
+  );
+}
+
+export function ThemeToggle({ className }: { className?: string }) {
+  const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
+  const toggle = () => {
+    const next = !dark;
+    document.documentElement.classList.toggle("dark", next);
+    try {
+      localStorage.setItem("shadowme.theme", next ? "dark" : "light");
+    } catch {}
+    setDark(next);
+  };
+  return (
+    <button onClick={toggle} className={cx("grid size-9 place-items-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100", className)} aria-label={dark ? "Switch to light mode" : "Switch to dark mode"} title={dark ? "Light mode" : "Dark mode"}>
+      <Icon name={dark ? "light_mode" : "dark_mode"} />
+    </button>
+  );
+}
 
 export function Button({
   variant = "primary",
   size = "md",
   loading,
+  icon,
   className,
   children,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: "sm" | "md" | "lg"; loading?: boolean }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: "sm" | "md" | "lg"; loading?: boolean; icon?: string }) {
   return (
     <button
       {...props}
@@ -36,22 +62,23 @@ export function Button({
         className,
       )}
     >
-      {loading && <Spinner />}
+      {loading ? <Spinner /> : icon && <Icon name={icon} className={size === "sm" ? "text-base" : "text-lg"} />}
       {children}
     </button>
   );
 }
 
-export function LinkButton({ variant = "primary", className, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { variant?: Variant }) {
+export function LinkButton({ variant = "primary", icon, className, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { variant?: Variant; icon?: string }) {
   return (
     <a {...props} className={cx("inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition", VARIANTS[variant], className)}>
+      {icon && <Icon name={icon} className="text-lg" />}
       {children}
     </a>
   );
 }
 
 const field =
-  "block rounded-lg border-0 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm ring-1 ring-inset ring-zinc-300 placeholder:text-zinc-400 focus:ring-2 focus:ring-inset focus:ring-brand-500 dark:bg-zinc-900 dark:text-zinc-100 dark:ring-zinc-700";
+  "block rounded-lg border-0 bg-white px-3 py-2 text-sm text-zinc-900 shadow-sm ring-1 ring-inset ring-zinc-300 placeholder:text-zinc-400 focus:ring-2 focus:ring-inset focus:ring-brand-500 dark:bg-ink dark:text-zinc-100 dark:ring-zinc-700";
 
 // Full width unless the caller sets its own width.
 const width = (className?: string) => (/(^|\s)w-/.test(className ?? "") ? "" : "w-full");
@@ -74,7 +101,7 @@ export function Field({ label, hint, children, className }: { label: string; hin
 
 export function Card({ title, actions, children, className, padded = true }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; padded?: boolean }) {
   return (
-    <section className={cx("rounded-2xl bg-white shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800", padded && "p-5 sm:p-6", className)}>
+    <section className={cx("rounded-2xl bg-white shadow-sm ring-1 ring-zinc-200 dark:bg-ink dark:ring-zinc-800", padded && "p-5 sm:p-6", className)}>
       {(title || actions) && (
         <header className={cx("mb-4 flex flex-wrap items-center justify-between gap-3", !padded && "px-5 pt-5 sm:px-6")}>
           {title && <h2 className="text-base font-semibold">{title}</h2>}
@@ -109,10 +136,10 @@ export function EmptyState({ icon, title, body, action }: { icon?: ReactNode; ti
   );
 }
 
-export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: [T, string][]; value: T; onChange: (t: T) => void }) {
+export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: [T, string, number?][]; value: T; onChange: (t: T) => void }) {
   return (
     <nav className="-mb-px flex gap-1 overflow-x-auto border-b border-zinc-200 dark:border-zinc-800">
-      {tabs.map(([id, label]) => (
+      {tabs.map(([id, label, count]) => (
         <button
           key={id}
           onClick={() => onChange(id)}
@@ -122,6 +149,7 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: [T, st
           )}
         >
           {label}
+          {!!count && <span className="ml-1.5 rounded-full bg-zinc-100 px-1.5 py-0.5 text-xs font-medium text-zinc-600 tabular-nums dark:bg-zinc-800 dark:text-zinc-400">{count}</span>}
         </button>
       ))}
     </nav>
@@ -149,7 +177,7 @@ export function Drawer({ onClose, children, wide }: { onClose: () => void; child
 export function Modal({ onClose, title, children }: { onClose: () => void; title: string; children: ReactNode }) {
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-zinc-950/40 p-4 pt-[8vh] backdrop-blur-[2px]" onClick={onClose}>
-      <div className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl dark:bg-zinc-900" onClick={(e) => e.stopPropagation()}>
+      <div className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl dark:bg-ink" onClick={(e) => e.stopPropagation()}>
         <h2 className="mb-4 text-lg font-semibold">{title}</h2>
         {children}
       </div>
@@ -183,7 +211,7 @@ const TONE_PILL = {
   low: "bg-red-50 text-red-700 ring-red-200 dark:bg-red-950/50 dark:text-red-300 dark:ring-red-900",
 };
 
-export function ScoreRing({ score, size = 64, label }: { score: number; size?: number; label?: string }) {
+export function ScoreRing({ score, size = 64, label, inner }: { score: number; size?: number; label?: string; inner?: string }) {
   const s = Math.max(0, Math.min(100, Math.round(score)));
   const r = size / 2 - 5;
   const c = 2 * Math.PI * r;
@@ -203,7 +231,12 @@ export function ScoreRing({ score, size = 64, label }: { score: number; size?: n
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
           className={cx(TONE_STROKE[tone(s)], "transition-all duration-700")}
         />
-        <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" className="fill-current font-bold" fontSize={size / 3.6}>
+        {inner && (
+          <text x="50%" y="36%" dominantBaseline="central" textAnchor="middle" className="fill-zinc-500" fontSize={Math.max(10, size / 8)}>
+            {inner}
+          </text>
+        )}
+        <text x="50%" y={inner ? "58%" : "50%"} dominantBaseline="central" textAnchor="middle" className="fill-current font-bold tabular-nums" fontSize={size / 3.6}>
           {s}
         </text>
       </svg>
@@ -220,6 +253,11 @@ export function ScoreBar({ score, progress }: { score: number; progress?: boolea
   );
 }
 
+/** A score number coloured by band. */
+export function ScoreNumber({ score }: { score: number }) {
+  return <span className={cx("font-semibold tabular-nums", TONE_TEXT[tone(score)])}>{Math.round(score)}</span>;
+}
+
 export function ScorePill({ score }: { score: number }) {
   return <span className={cx("inline-flex rounded-full px-2 py-0.5 text-xs font-bold ring-1 ring-inset tabular-nums", TONE_PILL[tone(score)])}>{Math.round(score)}</span>;
 }
@@ -234,7 +272,7 @@ export function Badge({ children, color = "zinc" }: { children: ReactNode; color
     blue: "bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:ring-sky-900",
     violet: "bg-violet-50 text-violet-700 ring-violet-200 dark:bg-violet-950/50 dark:text-violet-300 dark:ring-violet-900",
   };
-  return <span className={cx("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold capitalize ring-1 ring-inset", map[color])}>{children}</span>;
+  return <span className={cx("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset", map[color])}>{children}</span>;
 }
 
 export function BulletList({ items, empty = "None", tone: t }: { items: string[]; empty?: string; tone?: "good" | "low" | "mid" }) {
@@ -307,7 +345,7 @@ export function Sources({ sources }: { sources: Source[] }) {
 
 // ---------- file upload ----------
 
-export function FileDrop({ onFiles, multiple, label, busy }: { onFiles: (f: File[]) => void; multiple?: boolean; label: string; busy?: boolean }) {
+export function FileDrop({ onFiles, multiple, label, busy, compact }: { onFiles: (f: File[]) => void; multiple?: boolean; label: string; busy?: boolean; compact?: boolean }) {
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   return (
@@ -324,16 +362,21 @@ export function FileDrop({ onFiles, multiple, label, busy }: { onFiles: (f: File
       }}
       onClick={() => input.current?.click()}
       className={cx(
-        "flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-8 text-center transition",
-        over ? "border-brand-500 bg-brand-50 dark:bg-brand-900/20" : "border-zinc-300 hover:border-brand-400 dark:border-zinc-700",
+        "flex cursor-pointer items-center justify-center rounded-xl border-2 border-dashed text-center transition",
+        compact ? "gap-2 px-4 py-4" : "flex-col px-6 py-8",
+        over ? "border-brand-500 bg-brand-50 dark:bg-brand-900/20" : "border-zinc-300 bg-zinc-50/50 hover:border-brand-400 dark:border-zinc-700 dark:bg-zinc-950/50",
       )}
     >
       <input ref={input} type="file" hidden multiple={multiple} accept=".pdf,.docx,.txt,.md" onChange={(e) => e.target.files && onFiles([...e.target.files])} />
-      <svg className="mb-2 size-8 text-zinc-400" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" aria-hidden>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
-      </svg>
-      {busy ? <Spinner label="Reading files…" /> : <p className="text-sm font-semibold">{label}</p>}
-      <p className="mt-1 text-xs text-zinc-500">PDF, DOCX, TXT or MD · drag and drop or click</p>
+      {compact ? (
+        <Icon name="upload" className="text-brand-500" />
+      ) : (
+        <span className="mb-3 grid size-11 place-items-center rounded-full bg-brand-50 text-brand-600 dark:bg-brand-900/50 dark:text-brand-200">
+          <Icon name="upload" />
+        </span>
+      )}
+      {busy ? <Spinner label="Reading files…" /> : <p className="text-sm font-medium">{label}</p>}
+      {!compact && <p className="mt-1 text-sm text-zinc-500">PDF, DOCX, TXT or MD</p>}
     </div>
   );
 }

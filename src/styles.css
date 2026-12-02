@@ -1,26 +1,65 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
+/* Dark mode follows the .dark class on <html> (set from the theme toggle / OS preference). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ShadowMe design system (from the Stitch design). */
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --color-brand-50: oklch(0.97 0.02 275);
-  --color-brand-100: oklch(0.93 0.04 275);
-  --color-brand-200: oklch(0.87 0.08 275);
-  --color-brand-300: oklch(0.78 0.12 275);
-  --color-brand-400: oklch(0.68 0.17 275);
-  --color-brand-500: oklch(0.59 0.21 275);
-  --color-brand-600: oklch(0.52 0.22 275);
-  --color-brand-700: oklch(0.45 0.2 275);
-  --color-brand-800: oklch(0.38 0.16 275);
-  --color-brand-900: oklch(0.31 0.12 275);
-  --animate-slide-in: slide-in 0.2s ease-out;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-200: #c6c0ff;
+  --color-brand-300: #a59bf5;
+  --color-brand-400: #7f72ea;
+  --color-brand-500: #5b4bdb;
+  --color-brand-600: #4b3bd0;
+  --color-brand-700: #422ec2;
+  --color-brand-800: #3730a3;
+  --color-brand-900: #312e81;
+  --color-brand-950: #1e1b4b;
+  --color-violet-brand: #7c3aed;
+  /* dark-mode card surface */
+  --color-ink: #111113;
+
+  --animate-slide-in: slide-in 0.2s cubic-bezier(0.2, 0, 0, 1);
   @keyframes slide-in {
     from { transform: translateX(24px); opacity: 0; }
   }
 }
 
 @layer base {
-  html { -webkit-font-smoothing: antialiased; }
-  body { @apply bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100; }
+  html { -webkit-font-smoothing: antialiased; color-scheme: light; }
+  html.dark { color-scheme: dark; }
+  body { @apply bg-zinc-50 text-zinc-950 dark:bg-zinc-950 dark:text-zinc-50; }
   ::selection { @apply bg-brand-200 dark:bg-brand-800; }
+  button, a, input, select, textarea { transition-duration: 150ms; transition-timing-function: ease-out; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* Material Symbols (bundled locally, works offline) */
+.icon {
+  font-family: "Material Symbols Outlined";
+  font-weight: normal;
+  font-style: normal;
+  font-size: 20px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-feature-settings: "liga";
+  font-feature-settings: "liga";
+  -webkit-font-smoothing: antialiased;
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+  user-select: none;
+  flex-shrink: 0;
+}
+.icon.filled { font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24; }

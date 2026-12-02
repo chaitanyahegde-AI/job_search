@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, STAGES, type Candidate, type Role, type Stage } from "../../api";
 import { href, navigate } from "../../router";
 import { RoleForm } from "./Roles";
-import { Badge, Button, Card, EmptyState, ErrorBox, Field, FileDrop, Input, Markdown, Modal, PageHeader, ScorePill, Select, Spinner, Textarea, useAction } from "../../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorBox, Field, FileDrop, Icon, Input, Markdown, Modal, PageHeader, ScorePill, Select, Spinner, Textarea, cx, useAction } from "../../components/ui";
 
 export const REC_COLOR = { "strong yes": "green", yes: "green", maybe: "amber", no: "red" } as const;
 
@@ -81,14 +81,12 @@ export function RoleDetail({ roleId }: { roleId: string }) {
 
   return (
     <>
+      <a href={href("/hire")} className="mb-1 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100">
+        <Icon name="arrow_back" className="text-base" /> Open roles
+      </a>
       <PageHeader
         title={role.title}
-        subtitle={
-          <>
-            <a href={href("/hire")} className="text-brand-600">← Roles</a>
-            {[role.team, role.location].filter(Boolean).map((x) => ` · ${x}`)}
-          </>
-        }
+        subtitle={[role.team, role.location].filter(Boolean).join(" · ") || undefined}
         actions={
           <>
             <Button variant="secondary" onClick={() => setEditing(true)}>Edit role</Button>
@@ -107,7 +105,7 @@ export function RoleDetail({ roleId }: { roleId: string }) {
               <>
                 <Button variant="secondary" size="sm" onClick={() => setManual(true)}>Add manually</Button>
                 {unscreened > 0 && (
-                  <Button size="sm" onClick={screenAll} loading={bulk.busy}>
+                  <Button size="sm" icon="auto_awesome" onClick={screenAll} loading={bulk.busy}>
                     Screen {unscreened} with AI
                   </Button>
                 )}
@@ -115,7 +113,7 @@ export function RoleDetail({ roleId }: { roleId: string }) {
             }
           >
             <div className="space-y-4">
-              <FileDrop multiple onFiles={onFiles} label="Drop resumes here to add candidates" busy={upload.busy} />
+              <FileDrop multiple compact={role.candidates.length > 0} onFiles={onFiles} label="Drop resumes here to add candidates" busy={upload.busy} />
               {progress && <Spinner label={progress} className="text-zinc-500" />}
               <ErrorBox message={upload.error || bulk.error} />
               {sorted.length === 0 ? (
@@ -123,19 +121,19 @@ export function RoleDetail({ roleId }: { roleId: string }) {
               ) : (
                 <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
                   {sorted.map((c) => (
-                    <li key={c.id} className="flex flex-wrap items-center gap-3 py-3">
-                      <a href={href(`/hire/roles/${role.id}/${c.id}`)} className="flex min-w-0 flex-1 items-center gap-3 hover:text-brand-600">
-                        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-100 text-sm font-bold text-brand-700 dark:bg-brand-900/50 dark:text-brand-300">
+                    <li key={c.id} className="flex flex-wrap items-center gap-3 py-4">
+                      <a href={href(`/hire/roles/${role.id}/${c.id}`)} className="group flex min-w-0 flex-1 items-start gap-3">
+                        <span className={cx("grid size-10 shrink-0 place-items-center rounded-full text-sm font-medium", c.screening ? "bg-brand-50 text-brand-600 dark:bg-brand-900/50 dark:text-brand-200" : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300")}>
                           {c.name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase()}
                         </span>
                         <span className="min-w-0">
-                          <span className="block truncate font-semibold">{c.name}</span>
-                          <span className="block truncate text-xs text-zinc-500">{c.screening?.summary ?? "Not screened yet"}</span>
+                          <span className="block truncate font-semibold group-hover:text-brand-600 dark:group-hover:text-brand-300">{c.name}</span>
+                          <span className="line-clamp-2 text-sm text-zinc-500">{c.screening?.summary ?? "Pending AI screening"}</span>
                         </span>
                       </a>
                       {c.screening && <Badge color={REC_COLOR[c.screening.recommendation]}>{c.screening.recommendation}</Badge>}
                       {c.screening ? <ScorePill score={c.screening.score} /> : <Badge>unscreened</Badge>}
-                      <Select value={c.stage} onChange={(e) => setStage(c, e.target.value as Stage)} className="w-32 py-1 text-xs">
+                      <Select value={c.stage} onChange={(e) => setStage(c, e.target.value as Stage)} className="w-32 py-1.5 text-sm normal-case">
                         {STAGES.map((s) => <option key={s}>{s}</option>)}
                       </Select>
                     </li>

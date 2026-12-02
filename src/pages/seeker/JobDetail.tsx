@@ -30,8 +30,8 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
           <h2 className="text-xl font-bold">{job.title}</h2>
           <p className="text-sm text-zinc-500">{[job.company, job.location, job.salary].filter(Boolean).join(" · ")}</p>
         </div>
-        <button onClick={onClose} className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-800" aria-label="Close">
-          ✕
+        <button onClick={onClose} className="grid size-9 place-items-center rounded-lg text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-800" aria-label="Close">
+          <span className="icon">close</span>
         </button>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -40,12 +40,12 @@ export function JobDetail({ job, onClose }: { job: Job; onClose: () => void }) {
             <option key={s}>{s}</option>
           ))}
         </Select>
-        <Button variant="secondary" onClick={practise}>
-          🎙 Practise interview
+        <Button variant="secondary" icon="mic" onClick={practise}>
+          Practise interview
         </Button>
         {job.url && (
-          <LinkButton variant="secondary" href={job.url} target="_blank" rel="noopener noreferrer">
-            Posting ↗
+          <LinkButton variant="secondary" icon="open_in_new" href={job.url} target="_blank" rel="noopener noreferrer">
+            Posting
           </LinkButton>
         )}
         <Button variant="danger" onClick={remove}>
@@ -122,7 +122,7 @@ function Analysis({ job }: { job: Job }) {
       <ErrorBox message={action.error} />
       {a && (
         <>
-          <div className="flex items-center gap-5 rounded-2xl bg-white p-5 ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800">
+          <div className="flex items-center gap-5 rounded-2xl bg-white p-5 ring-1 ring-zinc-200 dark:bg-ink dark:ring-zinc-800">
             <ScoreRing score={a.matchScore} size={76} />
             <p className="text-sm">{a.verdict}</p>
           </div>
@@ -138,7 +138,7 @@ function Analysis({ job }: { job: Job }) {
             <SectionLabel>Tailored resume bullets</SectionLabel>
             <ul className="space-y-2">
               {a.resumeBullets.map((b, i) => (
-                <li key={i} className="flex items-start justify-between gap-3 rounded-lg bg-white p-3 text-sm ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800">
+                <li key={i} className="flex items-start justify-between gap-3 rounded-lg bg-white p-3 text-sm ring-1 ring-zinc-200 dark:bg-ink dark:ring-zinc-800">
                   {b}
                   <CopyButton text={b} />
                 </li>
@@ -192,7 +192,7 @@ function CoverLetter({ job }: { job: Job }) {
       </div>
       <ErrorBox message={s.error} />
       {s.running && !text && <Spinner label={s.status || "Writing…"} className="text-zinc-500" />}
-      {text && <div className="rounded-2xl bg-white p-6 text-sm leading-7 whitespace-pre-wrap ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800">{text}</div>}
+      {text && <div className="rounded-2xl bg-white p-6 text-sm leading-7 whitespace-pre-wrap ring-1 ring-zinc-200 dark:bg-ink dark:ring-zinc-800">{text}</div>}
     </div>
   );
 }

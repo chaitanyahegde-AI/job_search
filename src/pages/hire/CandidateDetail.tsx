@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, STAGES, type Candidate, type Role, type Stage } from "../../api";
 import { href, navigate } from "../../router";
 import { REC_COLOR } from "./RoleDetail";
-import { Badge, BulletList, Button, Card, EmptyState, ErrorBox, Field, Input, PageHeader, ScorePill, ScoreRing, SectionLabel, Select, Spinner, Tabs, Textarea, cx, useAction } from "../../components/ui";
+import { Badge, BulletList, Button, Card, EmptyState, ErrorBox, Field, Icon, Input, PageHeader, ScorePill, ScoreRing, SectionLabel, Select, Spinner, Tabs, Textarea, cx, useAction } from "../../components/ui";
 
 type Tab = "screening" | "kit" | "live" | "decision" | "resume";
 const DECISION_COLOR = { "strong hire": "green", hire: "green", "lean no": "amber", "no hire": "red" } as const;
@@ -43,17 +43,15 @@ export function CandidateDetail({ roleId, candId }: { roleId: string; candId: st
 
   return (
     <>
+      <a href={href(`/hire/roles/${roleId}`)} className="mb-1 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100">
+        <Icon name="arrow_back" className="text-base" /> {role.title}
+      </a>
       <PageHeader
         title={cand.name}
-        subtitle={
-          <>
-            <a className="text-brand-600" href={href(`/hire/roles/${roleId}`)}>← {role.title}</a>
-            {cand.email && ` · ${cand.email}`}
-          </>
-        }
+        subtitle={cand.email || undefined}
         actions={
           <>
-            <Select value={cand.stage} onChange={(e) => setStage(e.target.value as Stage)} className="w-36">
+            <Select value={cand.stage} onChange={(e) => setStage(e.target.value as Stage)} className="w-36 normal-case">
               {STAGES.map((s) => <option key={s}>{s}</option>)}
             </Select>
             <Button variant="danger" onClick={remove}>Remove</Button>
@@ -66,7 +64,7 @@ export function CandidateDetail({ roleId, candId }: { roleId: string; candId: st
         tabs={[
           ["screening", "Screening"],
           ["kit", "Interview kit"],
-          ["live", `Live interview${cand.answers.length ? ` (${cand.answers.length})` : ""}`],
+          ["live", "Live interview", cand.answers.length],
           ["decision", "Decision"],
           ["resume", "Resume"],
         ]}
@@ -104,7 +102,7 @@ function ScreeningTab({ role, cand, onChange }: TabProps) {
         <>
           <Card>
             <div className="flex flex-wrap items-center gap-6">
-              <ScoreRing score={s.score} size={88} label="Fit" />
+              <ScoreRing score={s.score} size={92} inner="Fit" />
               <div className="min-w-60 flex-1">
                 <Badge color={REC_COLOR[s.recommendation]}>{s.recommendation}</Badge>
                 <p className="mt-2 text-sm">{s.summary}</p>
@@ -163,7 +161,7 @@ function KitTab({ role, cand, onChange, onUse }: TabProps & { onUse: (q: string)
               <span className="mr-2 text-brand-600">Q{i + 1}.</span>
               {q.question}
             </p>
-            <Button variant="secondary" size="sm" onClick={() => onUse(q.question)}>Ask now →</Button>
+            <Button variant="secondary" size="sm" icon="arrow_forward" onClick={() => onUse(q.question)}>Ask now</Button>
           </div>
           <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-3">
             <div><SectionLabel>Why ask</SectionLabel><dd>{q.why}</dd></div>
