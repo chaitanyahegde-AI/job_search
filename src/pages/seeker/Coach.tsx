@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Source } from "../../api";
+import { userKey } from "../../state";
 import { Button, ErrorBox, Markdown, PageHeader, Sources, Spinner, Textarea, cx, useStream } from "../../components/ui";
 
 interface Msg {
@@ -8,7 +9,7 @@ interface Msg {
   sources?: Source[];
 }
 
-const KEY = "shadowme.chat";
+const KEY = () => userKey("shadowme.chat");
 const STARTERS = [
   "Roast my resume. What would make a recruiter skip it?",
   "Which of my tracked jobs should I prioritise this week?",
@@ -19,7 +20,7 @@ const STARTERS = [
 export function Coach() {
   const [msgs, setMsgs] = useState<Msg[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem(KEY) ?? "[]");
+      return JSON.parse(localStorage.getItem(KEY()) ?? "[]");
     } catch {
       return [];
     }
@@ -30,7 +31,7 @@ export function Coach() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(KEY, JSON.stringify(msgs.slice(-40)));
+      localStorage.setItem(KEY(), JSON.stringify(msgs.slice(-40)));
     } catch {}
   }, [msgs]);
   useEffect(() => {

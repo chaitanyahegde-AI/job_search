@@ -6,6 +6,7 @@ import type {
   InterviewSession,
   Job,
   MatchAnalysis,
+  PracticeProblem,
   Profile,
   ResumeReview,
   Role,
@@ -312,6 +313,63 @@ export function evaluateInterview(profile: Profile, session: InterviewSession): 
     system: `${COACH_SYSTEM}\nYou are now an interview coach grading a mock interview honestly. Be encouraging but calibrated: 80+ means it would likely pass a real ${session.setup.level}-level interview.`,
     prompt: `Role: ${session.setup.role} (${session.setup.level}, ${session.setup.type} interview${session.setup.company ? ` at ${session.setup.company}` : ""})\n\n${profileBlock(profile)}\n\n<transcript>\n${transcript}\n</transcript>\n\nGrade this mock interview. Only grade questions the candidate actually answered.`,
   });
+}
+
+// ---------- candidate: coding practice (LeetCode / HackerRank) ----------
+
+const PracticeSchema = z.object({
+  focusAreas: z
+    .array(z.object({ topic: z.string(), why: z.string().describe("One sentence tying this topic to the candidate's resume or target roles") }))
+    .describe("3-4 topics this candidate should drill next"),
+  problems: z
+    .array(
+      z.object({
+        title: z.string().describe("The exact official problem title as it appears on the platform"),
+        platform: z.enum(["LeetCode", "HackerRank"]),
+        difficulty: z.enum(["Easy", "Medium", "Hard"]),
+        topic: z.string().describe("Main topic, e.g. Arrays & Hashing, Sliding Window, Graphs, Dynamic Programming, SQL"),
+        why: z.string().describe("One sentence on why this problem helps this candidate specifically"),
+      }),
+    )
+    .describe("Practice problems, ordered from warm-up to stretch"),
+});
+
+/** Search links are used instead of guessed problem URLs, so a slightly-off title still lands somewhere useful. */
+function practiceUrl(platform: PracticeProblem["platform"], title: string) {
+  const e = encodeURIComponent;
+  return platform === "LeetCode"
+    ? `https://leetcode.com/problemset/?search=${e(title)}`
+    : `https://www.google.com/search?q=${e(`site:hackerrank.com/challenges ${title}`)}`;
+}
+
+export async function suggestPractice(
+  profile: Profile,
+  existing: PracticeProblem[],
+  opts: { count: number; focus: string; platform: "both" | "LeetCode" | "HackerRank"; level: string },
+) {
+  const solved = existing.filter((p) => p.status === "solved");
+  const avoid = existing.map((p) => `- ${p.title} (${p.platform}, ${p.status})`).join("\n");
+  const platformRule =
+    opts.platform === "both" ? "Mix LeetCode (algorithms, data structures) and HackerRank (language skills, SQL, problem-solving tracks) where each fits best." : `Only suggest ${opts.platform} problems.`;
+  const out = await ai.structured({
+    name: "coding_practice_plan",
+    schema: PracticeSchema,
+    effort: "medium",
+    system: `${COACH_SYSTEM}\nYou are also a coding-interview coach who knows the LeetCode and HackerRank problem catalogues well. Only suggest real, well-known problems that exist on the platform, using their exact official titles. Never invent problems.`,
+    prompt: `${profileBlock(profile)}
+
+Candidate level: ${opts.level || "infer from the resume"}.
+${opts.focus ? `The candidate wants to focus on: ${opts.focus}\n` : ""}Solved so far: ${solved.length} problems.
+
+Already suggested (do NOT repeat any of these):
+${avoid || "(none yet)"}
+
+Suggest ${opts.count} NEW practice problems tailored to this resume and the target roles: cover the data structures, algorithms and skills these roles are interviewed on, lean on the candidate's languages and stack, and fill gaps the resume suggests. ${platformRule} Progress from warm-up to stretch, and step up the difficulty if they have already solved many.`,
+  });
+  return {
+    focusAreas: out.focusAreas,
+    problems: out.problems.slice(0, opts.count + 2).map((p) => ({ ...p, url: practiceUrl(p.platform, p.title) })),
+  };
 }
 
 // ---------- candidate: cover letter & coach ----------

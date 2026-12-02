@@ -152,6 +152,30 @@ export interface SearchLinks {
   searches: { title: string; keywords: string; location: string; why: string; links: { board: string; url: string }[] }[];
 }
 
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  createdAt: string;
+}
+
+export interface PracticeProblem {
+  id: string;
+  title: string;
+  platform: "LeetCode" | "HackerRank";
+  difficulty: "Easy" | "Medium" | "Hard";
+  topic: string;
+  why: string;
+  url: string;
+  status: "todo" | "solved" | "skipped";
+  addedAt: string;
+}
+
+export interface PracticeState {
+  problems: PracticeProblem[];
+  plan: { focusAreas: { topic: string; why: string }[]; updatedAt: string } | null;
+}
+
 export interface DiscoveredJob {
   title: string;
   company: string;
@@ -179,11 +203,22 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   });
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && !url.startsWith("/api/auth/")) window.dispatchEvent(new Event("shadowme:logged-out"));
   if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status})`);
   return data as T;
 }
 
 export const api = {
+  me: () => req<User | null>("GET", "/api/auth/me"),
+  login: (email: string, password: string) => req<User>("POST", "/api/auth/login", { email, password }),
+  signup: (name: string, email: string, password: string) => req<User>("POST", "/api/auth/signup", { name, email, password }),
+  logout: () => req<void>("POST", "/api/auth/logout", {}),
+
+  getPractice: () => req<PracticeState>("GET", "/api/practice"),
+  suggestPractice: (o: { count: number; focus: string; platform: string; level: string }) => req<PracticeState & { added: number }>("POST", "/api/ai/practice", o),
+  setPracticeStatus: (id: string, status: PracticeProblem["status"]) => req<PracticeProblem>("PATCH", `/api/practice/${id}`, { status }),
+  deletePractice: (id: string) => req<void>("DELETE", `/api/practice/${id}`),
+
   status: () => req<EngineStatus>("GET", "/api/status"),
   getProfile: () => req<Profile>("GET", "/api/profile"),
   saveProfile: (p: Profile) => req<Profile>("PUT", "/api/profile", p),

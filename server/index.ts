@@ -2,7 +2,7 @@ import "dotenv/config";
 import express, { type Request, type Response } from "express";
 import path from "node:path";
 import fs from "node:fs";
-import { store, type InterviewSetup, type Job } from "./store.js";
+import { auth, AuthError, SESSION_DAYS, userStore, type InterviewSetup, type Job, type User, type UserStore } from "./store.js";
 import * as ai from "./ai.js";
 import { extractResumeText } from "./resume.js";
 
@@ -57,6 +57,72 @@ function collector(emit: ai.Emit) {
   return { emit: wrapped, text: () => text, sources: () => [...sources].map(([url, title]) => ({ url, title })) };
 }
 
+// ---------- accounts ----------
+
+const COOKIE = "sm_session";
+
+function sessionToken(req: Request): string | undefined {
+  const raw = req.headers.cookie ?? "";
+  for (const part of raw.split(";")) {
+    const [k, ...v] = part.trim().split("=");
+    if (k === COOKIE) return decodeURIComponent(v.join("="));
+  }
+  return undefined;
+}
+
+function setSession(res: Response, token: string | null) {
+  const base = `${COOKIE}=${token ?? ""}; Path=/; HttpOnly; SameSite=Lax`;
+  res.setHeader("Set-Cookie", token ? `${base}; Max-Age=${SESSION_DAYS * 86400}` : `${base}; Max-Age=0`);
+}
+
+type AuthedRequest = Request & { user?: User; store?: UserStore };
+/** The logged-in user's data store (only valid behind requireUser). */
+const S = (req: Request) => (req as AuthedRequest).store!;
+
+app.post("/api/auth/signup", (req, res) => {
+  try {
+    const { name = "", email = "", password = "" } = req.body ?? {};
+    const user = auth.signup(String(name), String(email), String(password));
+    setSession(res, auth.createSession(user.id));
+    res.status(201).json(auth.publicUser(user));
+  } catch (err) {
+    if (err instanceof AuthError) return res.status(400).json({ error: err.message });
+    throw err;
+  }
+});
+
+app.post("/api/auth/login", (req, res) => {
+  try {
+    const user = auth.login(String(req.body?.email ?? ""), String(req.body?.password ?? ""));
+    setSession(res, auth.createSession(user.id));
+    res.json(auth.publicUser(user));
+  } catch (err) {
+    if (err instanceof AuthError) return res.status(401).json({ error: err.message });
+    throw err;
+  }
+});
+
+app.post("/api/auth/logout", (req, res) => {
+  auth.endSession(sessionToken(req));
+  setSession(res, null);
+  res.status(204).end();
+});
+
+app.get("/api/auth/me", (req, res) => {
+  const user = auth.userForSession(sessionToken(req));
+  res.json(user ? auth.publicUser(user) : null);
+});
+
+// Everything below (except status) needs a logged-in user and only sees that user's data.
+app.use("/api", (req, res, next) => {
+  if (req.path === "/status") return next();
+  const user = auth.userForSession(sessionToken(req));
+  if (!user) return res.status(401).json({ error: "Please log in to continue." });
+  (req as AuthedRequest).user = user;
+  (req as AuthedRequest).store = userStore(user);
+  next();
+});
+
 // ---------- status ----------
 
 app.get(
@@ -77,21 +143,21 @@ app.post(
 
 // ---------- candidate: profile, jobs ----------
 
-app.get("/api/profile", (_req, res) => res.json(store.getProfile()));
-app.put("/api/profile", (req, res) => res.json(store.setProfile(req.body ?? {})));
+app.get("/api/profile", (req, res) => res.json(S(req).getProfile()));
+app.put("/api/profile", (req, res) => res.json(S(req).setProfile(req.body ?? {})));
 
-app.get("/api/jobs", (_req, res) => res.json(store.listJobs()));
-app.post("/api/jobs", (req, res) => res.status(201).json(store.addJob(req.body ?? {})));
+app.get("/api/jobs", (req, res) => res.json(S(req).listJobs()));
+app.post("/api/jobs", (req, res) => res.status(201).json(S(req).addJob(req.body ?? {})));
 app.patch("/api/jobs/:id", (req, res) => {
-  const job = store.updateJob(req.params.id, req.body ?? {});
+  const job = S(req).updateJob(req.params.id, req.body ?? {});
   job ? res.json(job) : notFound(res, "Job");
 });
 app.delete("/api/jobs/:id", (req, res) => {
-  store.deleteJob(req.params.id) ? res.status(204).end() : notFound(res, "Job");
+  S(req).deleteJob(req.params.id) ? res.status(204).end() : notFound(res, "Job");
 });
 
 function requireJob(req: Request, res: Response): Job | undefined {
-  const job = store.getJob(String(req.params.id));
+  const job = S(req).getJob(String(req.params.id));
   if (!job) notFound(res, "Job");
   return job;
 }
@@ -101,19 +167,19 @@ app.post(
   handle(async (req, res) => {
     const job = requireJob(req, res);
     if (!job) return;
-    return store.updateJob(job.id, { analysis: await ai.analyzeJob(store.getProfile(), job) });
+    return S(req).updateJob(job.id, { analysis: await ai.analyzeJob(S(req).getProfile(), job) });
   }),
 );
 
 app.post(
   "/api/ai/suggestions",
-  handle(() => ai.suggest(store.getProfile(), store.listJobs(), store.listInterviews())),
+  handle((req) => ai.suggest(S(req).getProfile(), S(req).listJobs(), S(req).listInterviews())),
 );
 
-app.get("/api/resume/review", (_req, res) => res.json(store.getResumeReview() ?? null));
+app.get("/api/resume/review", (req, res) => res.json(S(req).getResumeReview() ?? null));
 app.post(
   "/api/ai/resume-review",
-  handle(async () => store.setResumeReview(await ai.reviewResume(store.getProfile()))),
+  handle(async (req) => S(req).setResumeReview(await ai.reviewResume(S(req).getProfile()))),
 );
 
 app.post("/api/ai/research", (req, res) => {
@@ -121,15 +187,15 @@ app.post("/api/ai/research", (req, res) => {
   if (!company) return res.status(400).json({ error: "company is required" });
   sse(res, async (emit) => {
     const c = collector(emit);
-    await ai.researchCompany(store.getProfile(), { company, role, focus }, c.emit);
-    if (jobId && store.getJob(jobId) && c.text()) {
-      store.updateJob(jobId, { research: { markdown: c.text(), sources: c.sources(), at: new Date().toISOString() } });
+    await ai.researchCompany(S(req).getProfile(), { company, role, focus }, c.emit);
+    if (jobId && S(req).getJob(jobId) && c.text()) {
+      S(req).updateJob(jobId, { research: { markdown: c.text(), sources: c.sources(), at: new Date().toISOString() } });
     }
   });
 });
 
 app.post("/api/ai/discover", (req, res) => {
-  sse(res, (emit) => ai.discoverJobs(store.getProfile(), String(req.body?.query ?? ""), emit));
+  sse(res, (emit) => ai.discoverJobs(S(req).getProfile(), String(req.body?.query ?? ""), emit));
 });
 
 app.post("/api/ai/cover-letter/:id", (req, res) => {
@@ -137,8 +203,8 @@ app.post("/api/ai/cover-letter/:id", (req, res) => {
   if (!job) return;
   sse(res, async (emit) => {
     const c = collector(emit);
-    await ai.coverLetter(store.getProfile(), job, String(req.body?.tone ?? ""), c.emit);
-    if (c.text()) store.updateJob(job.id, { coverLetter: c.text() });
+    await ai.coverLetter(S(req).getProfile(), job, String(req.body?.tone ?? ""), c.emit);
+    if (c.text()) S(req).updateJob(job.id, { coverLetter: c.text() });
   });
 });
 
@@ -148,7 +214,37 @@ app.post("/api/ai/chat", (req, res) => {
     .filter((m: any) => (m?.role === "user" || m?.role === "assistant") && typeof m.content === "string" && m.content.trim())
     .slice(-30);
   if (!clean.length || clean.at(-1).role !== "user") return res.status(400).json({ error: "Last message must be from the user" });
-  sse(res, (emit) => ai.chat(store.getProfile(), store.listJobs(), clean, emit));
+  sse(res, (emit) => ai.chat(S(req).getProfile(), S(req).listJobs(), clean, emit));
+});
+
+// ---------- candidate: coding practice ----------
+
+app.get("/api/practice", (req, res) => res.json({ problems: S(req).listPractice(), plan: S(req).getPracticePlan() ?? null }));
+app.post(
+  "/api/ai/practice",
+  handle(async (req) => {
+    const b = req.body ?? {};
+    const platform = ["LeetCode", "HackerRank"].includes(b.platform) ? b.platform : "both";
+    const store = S(req);
+    const out = await ai.suggestPractice(store.getProfile(), store.listPractice(), {
+      count: Math.min(12, Math.max(3, Number(b.count) || 6)),
+      focus: String(b.focus ?? "").slice(0, 200),
+      platform,
+      level: String(b.level ?? ""),
+    });
+    const added = store.addPractice(out.problems, { focusAreas: out.focusAreas });
+    return { added: added.length, problems: store.listPractice(), plan: store.getPracticePlan() };
+  }),
+);
+app.patch("/api/practice/:id", (req, res) => {
+  const status = req.body?.status;
+  if (!["todo", "solved", "skipped"].includes(status)) return res.status(400).json({ error: "Invalid status" });
+  const p = S(req).updatePractice(req.params.id, status);
+  p ? res.json(p) : notFound(res, "Problem");
+});
+app.delete("/api/practice/:id", (req, res) => {
+  S(req).deletePractice(req.params.id);
+  res.status(204).end();
 });
 
 // ---------- candidate: AI mock interviews ----------
@@ -156,7 +252,7 @@ app.post("/api/ai/chat", (req, res) => {
 const TYPES = ["behavioral", "technical", "mixed", "hr"] as const;
 const LEVELS = ["intern", "junior", "mid", "senior"] as const;
 
-app.get("/api/interviews", (_req, res) => res.json(store.listInterviews()));
+app.get("/api/interviews", (req, res) => res.json(S(req).listInterviews()));
 app.post("/api/interviews", (req, res) => {
   const b = req.body ?? {};
   if (!String(b.role ?? "").trim()) return res.status(400).json({ error: "Role is required" });
@@ -168,20 +264,20 @@ app.post("/api/interviews", (req, res) => {
     questions: Math.min(10, Math.max(1, Number(b.questions) || 5)),
     ...(b.jobId && { jobId: String(b.jobId) }),
   };
-  res.status(201).json(store.saveInterview({ setup, transcript: [] }));
+  res.status(201).json(S(req).saveInterview({ setup, transcript: [] }));
 });
 app.get("/api/interviews/:id", (req, res) => {
-  const s = store.getInterview(req.params.id);
+  const s = S(req).getInterview(req.params.id);
   s ? res.json(s) : notFound(res, "Interview");
 });
 app.delete("/api/interviews/:id", (req, res) => {
-  store.deleteInterview(req.params.id);
+  S(req).deleteInterview(req.params.id);
   res.status(204).end();
 });
 
 /** Records the candidate's answer (if any) and streams the interviewer's next message. */
 app.post("/api/ai/interview/:id/turn", (req, res) => {
-  const session = store.getInterview(req.params.id);
+  const session = S(req).getInterview(req.params.id);
   if (!session) return notFound(res, "Interview");
   if (session.report) return res.status(400).json({ error: "This interview is already finished." });
   const answer = String(req.body?.answer ?? "").trim();
@@ -189,17 +285,17 @@ app.post("/api/ai/interview/:id/turn", (req, res) => {
   if (last?.role === "interviewer" && !answer) return res.status(400).json({ error: "Type or say your answer first." });
 
   if (answer) session.transcript.push({ role: "candidate", content: answer });
-  store.saveInterview(session);
+  S(req).saveInterview(session);
   sse(res, async (emit) => {
     try {
-      const { text, done } = await ai.interviewTurn(store.getProfile(), session, emit);
+      const { text, done } = await ai.interviewTurn(S(req).getProfile(), session, emit);
       if (text) session.transcript.push({ role: "interviewer", content: text });
-      store.saveInterview(session);
+      S(req).saveInterview(session);
       emit({ type: "result", data: { done } });
     } catch (err) {
       // Let the candidate retry the same answer instead of losing it.
       if (answer) session.transcript.pop();
-      store.saveInterview(session);
+      S(req).saveInterview(session);
       throw err;
     }
   });
@@ -208,42 +304,42 @@ app.post("/api/ai/interview/:id/turn", (req, res) => {
 app.post(
   "/api/ai/interview/:id/evaluate",
   handle(async (req, res) => {
-    const session = store.getInterview(String(req.params.id));
+    const session = S(req).getInterview(String(req.params.id));
     if (!session) return notFound(res, "Interview");
-    session.report = await ai.evaluateInterview(store.getProfile(), session);
-    return store.saveInterview(session);
+    session.report = await ai.evaluateInterview(S(req).getProfile(), session);
+    return S(req).saveInterview(session);
   }),
 );
 
 // ---------- interviewer: roles & candidates ----------
 
-app.get("/api/roles", (_req, res) => res.json(store.listRoles()));
-app.post("/api/roles", (req, res) => res.status(201).json(store.addRole(req.body ?? {})));
+app.get("/api/roles", (req, res) => res.json(S(req).listRoles()));
+app.post("/api/roles", (req, res) => res.status(201).json(S(req).addRole(req.body ?? {})));
 app.patch("/api/roles/:id", (req, res) => {
-  const r = store.updateRole(req.params.id, req.body ?? {});
+  const r = S(req).updateRole(req.params.id, req.body ?? {});
   r ? res.json(r) : notFound(res, "Role");
 });
 app.delete("/api/roles/:id", (req, res) => {
-  store.deleteRole(req.params.id);
+  S(req).deleteRole(req.params.id);
   res.status(204).end();
 });
 
 app.post("/api/roles/:id/candidates", (req, res) => {
-  const c = store.addCandidate(req.params.id, req.body ?? {});
+  const c = S(req).addCandidate(req.params.id, req.body ?? {});
   c ? res.status(201).json(c) : notFound(res, "Role");
 });
 app.patch("/api/roles/:id/candidates/:cid", (req, res) => {
   const { stage, name, email, resume } = req.body ?? {};
-  const c = store.updateCandidate(req.params.id, req.params.cid, Object.fromEntries(Object.entries({ stage, name, email, resume }).filter(([, v]) => v !== undefined)));
+  const c = S(req).updateCandidate(req.params.id, req.params.cid, Object.fromEntries(Object.entries({ stage, name, email, resume }).filter(([, v]) => v !== undefined)));
   c ? res.json(c) : notFound(res, "Candidate");
 });
 app.delete("/api/roles/:id/candidates/:cid", (req, res) => {
-  store.deleteCandidate(req.params.id, req.params.cid);
+  S(req).deleteCandidate(req.params.id, req.params.cid);
   res.status(204).end();
 });
 
 function requireCandidate(req: Request, res: Response) {
-  const { role, cand } = store.getCandidate(String(req.params.id), String(req.params.cid));
+  const { role, cand } = S(req).getCandidate(String(req.params.id), String(req.params.cid));
   if (!role || !cand) {
     notFound(res, "Candidate");
     return undefined;
@@ -257,7 +353,7 @@ app.post(
     const rc = requireCandidate(req, res);
     if (!rc) return;
     const screening = await ai.screenCandidate(rc.role, rc.cand);
-    return store.updateCandidate(rc.role.id, rc.cand.id, { screening, ...(rc.cand.stage === "new" && { stage: "screened" as const }) });
+    return S(req).updateCandidate(rc.role.id, rc.cand.id, { screening, ...(rc.cand.stage === "new" && { stage: "screened" as const }) });
   }),
 );
 
@@ -266,7 +362,7 @@ app.post(
   handle(async (req, res) => {
     const rc = requireCandidate(req, res);
     if (!rc) return;
-    return store.updateCandidate(rc.role.id, rc.cand.id, { kit: await ai.interviewKit(rc.role, rc.cand) });
+    return S(req).updateCandidate(rc.role.id, rc.cand.id, { kit: await ai.interviewKit(rc.role, rc.cand) });
   }),
 );
 
@@ -276,15 +372,15 @@ app.post(
     const rc = requireCandidate(req, res);
     if (!rc) return;
     const scored = await ai.scoreAnswer(rc.role, rc.cand, String(req.body?.question ?? ""), String(req.body?.notes ?? ""));
-    return store.updateCandidate(rc.role.id, rc.cand.id, { answers: [...rc.cand.answers, scored] });
+    return S(req).updateCandidate(rc.role.id, rc.cand.id, { answers: [...rc.cand.answers, scored] });
   }),
 );
 
 app.delete("/api/roles/:id/candidates/:cid/answers/:idx", (req, res) => {
-  const { cand } = store.getCandidate(req.params.id, req.params.cid);
+  const { cand } = S(req).getCandidate(req.params.id, req.params.cid);
   if (!cand) return notFound(res, "Candidate");
   const answers = cand.answers.filter((_, i) => i !== Number(req.params.idx));
-  res.json(store.updateCandidate(req.params.id, req.params.cid, { answers }));
+  res.json(S(req).updateCandidate(req.params.id, req.params.cid, { answers }));
 });
 
 app.post(
@@ -293,7 +389,7 @@ app.post(
     const rc = requireCandidate(req, res);
     if (!rc) return;
     const decision = { ...(await ai.hiringDecision(rc.role, rc.cand)), decidedAt: new Date().toISOString() };
-    return store.updateCandidate(rc.role.id, rc.cand.id, { decision });
+    return S(req).updateCandidate(rc.role.id, rc.cand.id, { decision });
   }),
 );
 
@@ -302,7 +398,7 @@ app.post(
 const dist = path.resolve("dist");
 if (fs.existsSync(dist)) {
   app.use(express.static(dist));
-  app.get(/^(?!\/api).*/, (_req, res) => res.sendFile(path.join(dist, "index.html")));
+  app.get(/^(?!\/api).*/, (req, res) => res.sendFile(path.join(dist, "index.html")));
 }
 
 const port = Number(process.env.PORT ?? 8787);

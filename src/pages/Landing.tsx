@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Logo } from "../components/Logo";
 import { href } from "../router";
 import { Icon, ThemeToggle, cx } from "../components/ui";
+import { useApp } from "../state";
 
 // ---------- helpers ----------
 
@@ -356,12 +357,43 @@ function Showcase() {
 
 // ---------- page ----------
 
+function NavAccount() {
+  const { user } = useApp();
+  const initials = user?.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
+  return (
+    <div className="flex items-center gap-2">
+      <ThemeToggle />
+      {user ? (
+        <>
+          <span className="hidden items-center gap-2 text-sm text-zinc-600 sm:flex dark:text-zinc-400" title={user.email}>
+            <span className="grid size-8 place-items-center rounded-full bg-gradient-to-br from-brand-500 to-violet-brand text-xs font-semibold text-white">{initials}</span>
+            {user.name.split(" ")[0]}
+          </span>
+          <a href={href("/app")} className="rounded-lg bg-zinc-950 px-4 py-2 text-sm font-semibold text-white transition hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200">
+            Open app
+          </a>
+        </>
+      ) : (
+        <>
+          <a href={href("/login")} className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-zinc-700 hover:bg-zinc-100 sm:block dark:text-zinc-300 dark:hover:bg-zinc-800">
+            Log in
+          </a>
+          <a href={href("/signup")} className="rounded-lg bg-zinc-950 px-4 py-2 text-sm font-semibold text-white transition hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200">
+            Get started
+          </a>
+        </>
+      )}
+    </div>
+  );
+}
+
 const ROLES = ["Backend Engineer", "Frontend Developer", "Data Analyst", "ML Engineer", "Product Manager", "DevOps Engineer", "UX Designer", "Data Scientist", "Full-stack Developer", "QA Engineer", "Mobile Developer", "Business Analyst"];
 
 const FAQ = [
   ["Is it really free?", "Yes. The AI runs on your own computer through Ollama, which is free. There are no API keys, subscriptions or per-request charges, and no rate limits."],
   ["What kind of computer do I need?", "About 8 GB of RAM is enough for the default model (gemma3:4b). With 16 GB or a graphics card you can switch to a larger model for sharper feedback. Answers take roughly 10–60 seconds on a typical laptop."],
   ["Does my data leave my computer?", "Resumes, transcripts and evaluations are processed by the local AI and saved on your machine. Voice answers use your browser's speech recognition (Chrome or Edge), which may use the browser's online service. Typing works fully offline. If you add an optional cloud API key for live web search, Find jobs and Company research send your profile to that provider."],
+  ["Do I need an account?", "You create a free account on your own copy of ShadowMe, so your resume, interviews and practice history are yours alone. It's stored on your computer, not on a server somewhere."],
   ["Can it search for live job postings?", "Offline, Find jobs gives you ready-made LinkedIn, Indeed and Google Jobs searches. Add an optional cloud API key and it searches the live web instead."],
   ["Can recruiters rely on its scores?", "Treat them as structured, evidence-linked guidance. The AI is instructed to ignore protected characteristics, but a person should always make the final hiring decision."],
 ];
@@ -379,12 +411,7 @@ export function Landing() {
             <a href="#privacy" className="hover:text-zinc-950 dark:hover:text-white">Privacy</a>
             <a href="#faq" className="hover:text-zinc-950 dark:hover:text-white">FAQ</a>
           </nav>
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <a href={href("/app")} className="rounded-lg bg-zinc-950 px-4 py-2 text-sm font-semibold text-white transition hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200">
-              Open app
-            </a>
-          </div>
+          <NavAccount />
         </div>
       </header>
 
@@ -607,6 +634,7 @@ export function Landing() {
             <ul className="mt-3 space-y-2 text-sm text-zinc-500">
               <li><a className="hover:text-zinc-950 dark:hover:text-white" href={href("/app/resume")}>Resume studio</a></li>
               <li><a className="hover:text-zinc-950 dark:hover:text-white" href={href("/app/interview")}>AI interviews</a></li>
+              <li><a className="hover:text-zinc-950 dark:hover:text-white" href={href("/app/practice")}>Coding practice</a></li>
               <li><a className="hover:text-zinc-950 dark:hover:text-white" href={href("/app/pipeline")}>Applications</a></li>
             </ul>
           </div>

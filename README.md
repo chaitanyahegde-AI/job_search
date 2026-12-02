@@ -2,7 +2,7 @@
 
 An AI workspace for **both sides of the interview table**, running on a **free local AI engine**: no API keys, no bills, no rate limits.
 
-- **Job seekers:** resume review (ATS score, section feedback, bullet rewrites), AI mock interviews with voice, job-fit analysis, application tracker, cover letters, AI coach.
+- **Job seekers:** resume review (ATS score, section feedback, bullet rewrites), AI mock interviews with voice, **LeetCode & HackerRank practice picked from your resume**, job-fit analysis, application tracker, cover letters, AI coach.
 - **Interviewers & recruiters:** create roles, bulk-upload resumes, AI screening with must-have evidence, tailored interview kits, live answer scoring with follow-up questions, hiring recommendation.
 
 ## Setup
@@ -34,6 +34,12 @@ Pull it with `ollama pull <model>` and set `OLLAMA_MODEL=<model>` in `.env`. Loc
 ### Optional: live web search
 
 "Find jobs" and "Company research" work offline. Find jobs gives you ready-made LinkedIn, Indeed and Google Jobs searches, and Company research uses the model's own knowledge. To search the live web instead, add one cloud key (`GEMINI_API_KEY`, `XAI_API_KEY` or `ANTHROPIC_API_KEY`) to `.env`. It's used only for those two features. See `.env.example`.
+
+## Accounts
+
+Each person signs up with a name, email and password. Everything (resume, interviews, practice, applications, roles) is private to that account, and you see nothing until you log in. Accounts are stored on your computer in `data/users.json` with scrypt-hashed passwords; you stay logged in for 30 days unless you log out.
+
+Data from versions before accounts (`data/db.json`) isn't shown to any account. It's left on disk untouched; delete it if you don't need it.
 
 ## How it works
 

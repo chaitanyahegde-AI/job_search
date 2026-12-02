@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { api, STATUSES, type InterviewSession, type JobStatus, type ResumeReview, type Suggestions } from "../../api";
-import { useApp } from "../../state";
+import { api, STATUSES, type InterviewSession, type JobStatus, type PracticeProblem, type ResumeReview, type Suggestions } from "../../api";
+import { useApp, userKey } from "../../state";
 import { href, navigate } from "../../router";
 import { Badge, Button, Card, ErrorBox, Icon, PageHeader, ScorePill, ScoreRing, cx, useAction } from "../../components/ui";
 
-const CACHE = "shadowme.suggestions";
+const CACHE = () => userKey("shadowme.suggestions");
 const STAGE_BAR: Record<JobStatus, string> = {
   saved: "bg-zinc-500",
   applied: "bg-brand-500",
@@ -15,12 +15,13 @@ const STAGE_BAR: Record<JobStatus, string> = {
 const toneText = (s: number) => (s >= 75 ? "text-emerald-700 dark:text-emerald-300" : s >= 50 ? "text-amber-700 dark:text-amber-300" : "text-red-700 dark:text-red-300");
 
 export function Dashboard() {
-  const { jobs, profile, openJob } = useApp();
+  const { jobs, profile, openJob, user } = useApp();
   const [interviews, setInterviews] = useState<InterviewSession[]>([]);
   const [review, setReview] = useState<ResumeReview | null>(null);
+  const [practice, setPractice] = useState<PracticeProblem[]>([]);
   const [sugg, setSugg] = useState<Suggestions | null>(() => {
     try {
-      return JSON.parse(localStorage.getItem(CACHE) ?? "null");
+      return JSON.parse(localStorage.getItem(CACHE()) ?? "null");
     } catch {
       return null;
     }
@@ -30,6 +31,7 @@ export function Dashboard() {
   useEffect(() => {
     api.listInterviews().then(setInterviews).catch(() => {});
     api.getResumeReview().then(setReview).catch(() => {});
+    api.getPractice().then((p) => setPractice(p.problems)).catch(() => {});
   }, []);
 
   const graded = interviews.filter((i) => i.report);
@@ -42,12 +44,12 @@ export function Dashboard() {
     if (s) {
       setSugg(s);
       try {
-        localStorage.setItem(CACHE, JSON.stringify(s));
+        localStorage.setItem(CACHE(), JSON.stringify(s));
       } catch {}
     }
   }
 
-  const first = profile?.name?.split(" ")[0];
+  const first = (profile?.name || user?.name || "").split(" ")[0];
   const steps = [
     { done: !!profile?.resume.trim(), label: "Add your resume", to: "/app/resume" },
     { done: !!review, label: "Get an AI resume review", to: "/app/resume" },
@@ -194,6 +196,35 @@ export function Dashboard() {
                   </li>
                 ))}
               </ul>
+            )}
+          </Card>
+          <Card title="Coding practice" actions={<a className="text-sm font-medium text-brand-600 dark:text-brand-300" href={href("/app/practice")}>Open</a>}>
+            {practice.length === 0 ? (
+              <div className="text-sm text-zinc-500">
+                <p>Get LeetCode and HackerRank problems picked for your resume.</p>
+                <Button size="sm" variant="secondary" icon="code" className="mt-3" onClick={() => navigate("/app/practice")}>
+                  Start practising
+                </Button>
+              </div>
+            ) : (
+              <div>
+                <div className="flex items-end gap-6">
+                  <div>
+                    <p className="text-2xl font-semibold tabular-nums">{practice.filter((p) => p.status === "solved").length}</p>
+                    <p className="text-sm text-zinc-500">solved</p>
+                  </div>
+                  <div>
+                    <p className="text-2xl font-semibold tabular-nums">{practice.filter((p) => p.status === "todo").length}</p>
+                    <p className="text-sm text-zinc-500">to do</p>
+                  </div>
+                </div>
+                {practice.find((p) => p.status === "todo") && (
+                  <a href={practice.find((p) => p.status === "todo")!.url} target="_blank" rel="noopener noreferrer" className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-zinc-200 px-3 py-2 text-sm hover:border-brand-300 dark:border-zinc-800">
+                    <span className="truncate">Next: {practice.find((p) => p.status === "todo")!.title}</span>
+                    <Icon name="open_in_new" className="text-base text-zinc-400" />
+                  </a>
+                )}
+              </div>
             )}
           </Card>
           <Card title="Applications" actions={<a className="text-sm font-medium text-brand-600 dark:text-brand-300" href={href("/app/pipeline")}>Open</a>}>

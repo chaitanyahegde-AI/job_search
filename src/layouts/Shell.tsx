@@ -10,6 +10,7 @@ const SEEKER: NavItem[] = [
   { id: "dashboard", label: "Dashboard", icon: "dashboard" },
   { id: "resume", label: "Resume studio", icon: "description" },
   { id: "interview", label: "AI interviews", icon: "mic" },
+  { id: "practice", label: "Coding practice", icon: "code" },
   { id: "pipeline", label: "Applications", icon: "work" },
   { id: "discover", label: "Find jobs", icon: "search" },
   { id: "research", label: "Company research", icon: "apartment" },
@@ -68,8 +69,9 @@ export function Shell({ mode, page, focus, children }: { mode: "seeker" | "hire"
           </a>
         ))}
       </nav>
-      <div className="mt-auto">
+      <div className="mt-auto space-y-3">
         <EnginePill />
+        <UserCard />
       </div>
     </div>
   );
@@ -101,6 +103,26 @@ export function Shell({ mode, page, focus, children }: { mode: "seeker" | "hire"
         {status && !status.health.ok && <SetupBanner message={status.health.message} />}
         {children}
       </main>
+    </div>
+  );
+}
+
+function UserCard() {
+  const { user, logout } = useApp();
+  if (!user) return null;
+  const initials = user.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase() || "?";
+  return (
+    <div className="flex items-center gap-3 rounded-xl px-1 py-1">
+      <a href={href("/app/profile")} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1 hover:bg-zinc-100 dark:hover:bg-zinc-800" title="Your profile">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-brand-500 to-violet-brand text-sm font-semibold text-white">{initials}</span>
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-medium">{user.name}</span>
+          <span className="block truncate text-xs text-zinc-500">{user.email}</span>
+        </span>
+      </a>
+      <button onClick={logout} className="grid size-9 shrink-0 place-items-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100" aria-label="Log out" title="Log out">
+        <Icon name="logout" className="text-lg" />
+      </button>
     </div>
   );
 }
