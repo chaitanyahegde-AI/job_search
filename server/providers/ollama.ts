@@ -5,6 +5,15 @@ import { AIError, jsonSchema, type Emit, type Provider, type StreamRequest } fro
  * Local AI through Ollama (https://ollama.com): runs on your own machine, so
  * there are no API keys, no costs and no rate limits. No web access.
  */
+/** Logs how long a local AI call took and where the time went (model loading vs reading vs writing). */
+function logTiming(label: string, r: { total_duration?: number; load_duration?: number; prompt_eval_count?: number; prompt_eval_duration?: number; eval_count?: number; eval_duration?: number }) {
+  const s = (ns?: number) => ((ns ?? 0) / 1e9).toFixed(1);
+  const tps = r.eval_count && r.eval_duration ? (r.eval_count / (r.eval_duration / 1e9)).toFixed(1) : "?";
+  console.log(
+    `[ai] ${label}: ${s(r.total_duration)}s total | load ${s(r.load_duration)}s | read ${r.prompt_eval_count ?? "?"} tokens in ${s(r.prompt_eval_duration)}s | wrote ${r.eval_count ?? "?"} tokens in ${s(r.eval_duration)}s (${tps} tokens/s)`,
+  );
+}
+
 export function createOllama(model: string): Provider {
   const host = process.env.OLLAMA_HOST ?? "http://127.0.0.1:11434";
   const ollama = new Ollama({ host });
@@ -42,6 +51,7 @@ export function createOllama(model: string): Provider {
           { role: "user", content: req.prompt },
         ],
       });
+      logTiming(req.name, res);
       if (res.done_reason === "length") throw new AIError("The local model's answer was too long and got cut off. Please try again.");
       let raw: unknown;
       try {
@@ -70,6 +80,7 @@ export function createOllama(model: string): Provider {
       let truncated = false;
       for await (const part of stream) {
         if (part.message?.content) emit({ type: "text", text: part.message.content });
+        if (part.done) logTiming("stream", part);
         if (part.done && part.done_reason === "length") truncated = true;
       }
       return { toolInput: undefined, truncated };
