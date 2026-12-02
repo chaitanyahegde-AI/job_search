@@ -28,7 +28,41 @@
   @keyframes slide-in {
     from { transform: translateX(24px); opacity: 0; }
   }
+  --animate-float: float 6s ease-in-out infinite;
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-10px); }
+  }
+  --animate-float-slow: float 8s ease-in-out infinite;
+  --animate-marquee: marquee 40s linear infinite;
+  @keyframes marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+  --animate-blink: blink 1s steps(2, start) infinite;
+  @keyframes blink {
+    to { visibility: hidden; }
+  }
+  --animate-glow: glow 8s ease-in-out infinite alternate;
+  @keyframes glow {
+    from { transform: translate3d(0, 0, 0) scale(1); }
+    to { transform: translate3d(30px, -20px, 0) scale(1.08); }
+  }
 }
+
+/* Scroll-reveal: elements with .reveal fade up when they enter the viewport. */
+.reveal { opacity: 0; transform: translateY(16px); transition: opacity 0.6s ease-out, transform 0.6s cubic-bezier(0.2, 0, 0, 1); }
+.reveal.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; }
+}
+
+/* Faint dot grid used behind the landing hero. */
+.dot-grid {
+  background-image: radial-gradient(circle at 1px 1px, rgb(9 9 11 / 0.09) 1px, transparent 0);
+  background-size: 22px 22px;
+}
+.dark .dot-grid { background-image: radial-gradient(circle at 1px 1px, rgb(250 250 250 / 0.07) 1px, transparent 0); }
 
 @layer base {
   html { -webkit-font-smoothing: antialiased; color-scheme: light; }
