@@ -117,10 +117,27 @@ export function createGemini(model: string): Provider {
 export function geminiErrorMessage(err: unknown): { status: number; message: string } | undefined {
   if (!(err instanceof ApiError)) return undefined;
   const s = err.status;
-  if (s === 400 && /api key/i.test(err.message)) return { status: 401, message: "Gemini API key is invalid. Check GEMINI_API_KEY in .env." };
-  if (s === 401 || s === 403) return { status: s, message: `Gemini refused access. Check GEMINI_API_KEY in .env. (${err.message})` };
-  if (s === 404) return { status: 404, message: `Gemini couldn't find that model. Check GEMINI_MODEL in .env. (${err.message})` };
-  if (s === 429) return { status: 429, message: "Gemini rate limit or free-tier quota reached. Wait a minute and retry." };
-  if (s === 400) return { status: 400, message: `Gemini rejected the request: ${err.message}` };
-  return { status: 502, message: `Gemini API error (${s}): ${err.message}` };
+  const reason = googleReason(err.message);
+  if (s === 400 && /api key/i.test(reason)) return { status: 401, message: "Gemini API key is invalid. Check GEMINI_API_KEY in .env." };
+  if (s === 401) return { status: 401, message: `Gemini rejected the API key. Check GEMINI_API_KEY in .env. (${reason})` };
+  if (s === 403) return { status: 403, message: `Google refused the request: ${reason}` };
+  if (s === 404) return { status: 404, message: `Gemini couldn't find that model. Check GEMINI_MODEL in .env. (${reason})` };
+  if (s === 429) return { status: 429, message: `Gemini rate limit or quota reached. Wait a minute and retry. (${reason})` };
+  if (s === 400) return { status: 400, message: `Gemini rejected the request: ${reason}` };
+  return { status: 502, message: `Gemini API error (${s}): ${reason}` };
+}
+
+/** Pulls Google's human-readable message out of the (sometimes doubly) JSON-encoded error body. */
+function googleReason(raw: string): string {
+  let msg = raw;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const inner = JSON.parse(msg)?.error?.message;
+      if (typeof inner !== "string") break;
+      msg = inner;
+    } catch {
+      break;
+    }
+  }
+  return msg.trim();
 }
