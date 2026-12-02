@@ -3,38 +3,40 @@ import type { Job, MatchAnalysis, Profile } from "./store.js";
 import { AIError, type ChatMessage, type Emit, type Provider } from "./providers/types.js";
 import { createClaude, claudeErrorMessage } from "./providers/claude.js";
 import { createGrok, grokErrorMessage } from "./providers/grok.js";
+import { createGemini, geminiErrorMessage } from "./providers/gemini.js";
 
 export { AIError, type Emit, type StreamEvent } from "./providers/types.js";
 
-// Provider: AI_PROVIDER=claude|grok. If unset, use whichever key is present (Claude first).
-const hasClaudeKey = !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
-const hasGrokKey = !!process.env.XAI_API_KEY;
-export const PROVIDER: "claude" | "grok" =
-  process.env.AI_PROVIDER === "grok" || process.env.AI_PROVIDER === "claude"
-    ? process.env.AI_PROVIDER
-    : !hasClaudeKey && hasGrokKey
-      ? "grok"
-      : "claude";
+// Provider: AI_PROVIDER=gemini|grok|claude. If unset, use whichever key is
+// present (Claude, then Gemini, then Grok).
+type ProviderId = Provider["id"];
+const KEYS: Record<ProviderId, boolean> = {
+  claude: !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN),
+  gemini: !!process.env.GEMINI_API_KEY,
+  grok: !!process.env.XAI_API_KEY,
+};
+const requested = process.env.AI_PROVIDER?.toLowerCase();
+export const PROVIDER: ProviderId =
+  requested === "claude" || requested === "gemini" || requested === "grok"
+    ? requested
+    : (["claude", "gemini", "grok"] as const).find((p) => KEYS[p]) ?? "claude";
 
-export const MODEL =
-  PROVIDER === "grok"
-    ? process.env.GROK_MODEL ?? "grok-4-1-fast-reasoning"
-    : process.env.CLAUDE_MODEL ?? "claude-opus-5-5";
+export const MODEL = {
+  claude: process.env.CLAUDE_MODEL ?? "claude-opus-5-5",
+  gemini: process.env.GEMINI_MODEL ?? "gemini-3.8-flash",
+  grok: process.env.GROK_MODEL ?? "grok-4-1-fast-reasoning",
+}[PROVIDER];
 
 // Demo mode returns canned data so the UI works without credentials.
 // Set DEMO_MODE=0 to force live mode (e.g. when using an `ant auth login` profile).
-export const DEMO =
-  process.env.DEMO_MODE === "1" ||
-  (process.env.DEMO_MODE !== "0" && !(PROVIDER === "grok" ? hasGrokKey : hasClaudeKey));
+export const DEMO = process.env.DEMO_MODE === "1" || (process.env.DEMO_MODE !== "0" && !KEYS[PROVIDER]);
 
 const ai: Provider = DEMO
   ? (null as unknown as Provider)
-  : PROVIDER === "grok"
-    ? createGrok(MODEL)
-    : createClaude(MODEL);
+  : { claude: createClaude, gemini: createGemini, grok: createGrok }[PROVIDER](MODEL);
 
 export function providerErrorMessage(err: unknown) {
-  return claudeErrorMessage(err) ?? grokErrorMessage(err);
+  return claudeErrorMessage(err) ?? geminiErrorMessage(err) ?? grokErrorMessage(err);
 }
 
 // ---------- context builders ----------
@@ -305,7 +307,7 @@ const demo = {
   suggestions(jobs: Job[]): Suggestions {
     const stale = jobs.find((j) => j.status === "applied");
     return {
-      summary: "Demo mode — add an API key (ANTHROPIC_API_KEY or XAI_API_KEY) to get real, personalised suggestions. Your pipeline is early; focus on volume of quality applications and referrals.",
+      summary: "Demo mode — add an API key (GEMINI_API_KEY, XAI_API_KEY or ANTHROPIC_API_KEY) to get real, personalised suggestions. Your pipeline is early; focus on volume of quality applications and referrals.",
       nextActions: [
         ...(stale ? [{ jobId: stale.id, title: `Follow up with ${stale.company}`, detail: "It's been a while since you applied. Send a short, specific follow-up to the recruiter.", priority: "high" as const }] : []),
         { jobId: null, title: "Finish your profile", detail: "Paste your full resume so suggestions can reference real experience.", priority: "high" },
@@ -333,5 +335,5 @@ const demo = {
   }),
   coverLetter: (p: Profile, j: Job) =>
     `Dear ${j.company} hiring team,\n\n(Demo cover letter — add an API key for a real one.)\n\nI'd love to bring my experience building end-to-end AI applications to the ${j.title} role...\n\nBest,\n${p.name || "Your Name"}`,
-  chat: (q: string) => `**Demo mode** — you asked: _${q}_\n\nAdd \`ANTHROPIC_API_KEY\` or \`XAI_API_KEY\` to \`.env\` and restart to chat with the real coach.`,
+  chat: (q: string) => `**Demo mode** — you asked: _${q}_\n\nAdd \`GEMINI_API_KEY\` (or another provider's key) to \`.env\` and restart to chat with the real coach.`,
 };

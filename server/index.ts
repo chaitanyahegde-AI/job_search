@@ -136,5 +136,5 @@ if (fs.existsSync(dist)) {
 
 const port = Number(process.env.PORT ?? 8787);
 app.listen(port, () => {
-  console.log(`Job research API on http://localhost:${port}  (${ai.PROVIDER}: ${ai.MODEL}${ai.DEMO ? ", DEMO MODE — set ANTHROPIC_API_KEY or XAI_API_KEY for live AI" : ""})`);
+  console.log(`Job research API on http://localhost:${port}  (${ai.PROVIDER}: ${ai.MODEL}${ai.DEMO ? ", DEMO MODE — add an API key to .env for live AI" : ""})`);
 });

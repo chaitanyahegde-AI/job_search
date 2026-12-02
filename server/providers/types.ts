@@ -37,7 +37,7 @@ export interface StreamResult {
 }
 
 export interface Provider {
-  id: "claude" | "grok";
+  id: "claude" | "grok" | "gemini";
   model: string;
   structured<T>(req: StructuredRequest<T>): Promise<T>;
   stream(req: StreamRequest, emit: Emit): Promise<StreamResult>;

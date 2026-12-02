@@ -1,6 +1,6 @@
 # Job Scout: AI job research
 
-A personal job-search command center powered by AI (**Claude** or **xAI Grok**). Track applications, score every job against your resume, research companies from live web sources, find new postings, and get suggestions on what to do next.
+A personal job-search command center powered by AI: **Google Gemini** (free tier), **xAI Grok** or **Claude**. Track applications, score every job against your resume, research companies from live web sources, find new postings, and get suggestions on what to do next.
 
 ## Features
 
@@ -18,7 +18,7 @@ A personal job-search command center powered by AI (**Claude** or **xAI Grok**).
 
 ```bash
 npm install
-cp .env.example .env   # add XAI_API_KEY (Grok) or ANTHROPIC_API_KEY (Claude)
+cp .env.example .env   # add GEMINI_API_KEY, XAI_API_KEY or ANTHROPIC_API_KEY
 npm run dev            # API on :8787, UI on http://localhost:5173
 ```
 
@@ -32,9 +32,10 @@ Production: `npm run build && npm start`, then open http://localhost:8787.
 
 - **Frontend:** React + Vite (`src/`)
 - **Backend:** Express + TypeScript (`server/`). Data is stored in `data/db.json` (git-ignored).
-- **AI** (`server/ai.ts`): prompts and schemas, shared by two providers in `server/providers/`:
+- **AI** (`server/ai.ts`): prompts and schemas, shared by three providers in `server/providers/`:
+  - **Gemini** (`gemini.ts`): `@google/genai` with Google Search grounding and `responseJsonSchema` structured output. Job discovery runs a grounded search pass, then a structured extraction pass. Default model `gemini-3.8-flash` (set `GEMINI_MODEL` to change). Get a free key at https://aistudio.google.com/apikey.
   - **Grok** (`grok.ts`): xAI's Responses API through the `openai` SDK at `https://api.x.ai/v1`, with the server-side `web_search` tool, JSON-schema structured output and a strict function tool for job discovery. Default model `grok-4-1-fast-reasoning` (set `GROK_MODEL` to change).
   - **Claude** (`claude.ts`): Anthropic SDK on `claude-opus-5-5` (set `CLAUDE_MODEL` to change), with structured outputs, server-side web search and refusal fallback.
 - Server-Sent Events stream results to the UI.
 
-The provider is picked from whichever key is in `.env`, or explicitly with `AI_PROVIDER=grok|claude`.
+The provider is picked from whichever key is in `.env`, or explicitly with `AI_PROVIDER=gemini|grok|claude`.
