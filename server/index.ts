@@ -2,7 +2,6 @@ import "dotenv/config";
 import express, { type Request, type Response } from "express";
 import path from "node:path";
 import fs from "node:fs";
-import Anthropic from "@anthropic-ai/sdk";
 import { store, type Job } from "./store.js";
 import * as ai from "./ai.js";
 
@@ -11,7 +10,7 @@ app.use(express.json({ limit: "2mb" }));
 
 // ---------- data ----------
 
-app.get("/api/status", (_req, res) => res.json({ demo: ai.DEMO, model: ai.MODEL }));
+app.get("/api/status", (_req, res) => res.json({ demo: ai.DEMO, model: ai.MODEL, provider: ai.PROVIDER }));
 
 app.get("/api/profile", (_req, res) => res.json(store.getProfile()));
 app.put("/api/profile", (req, res) => res.json(store.setProfile(req.body ?? {})));
@@ -29,11 +28,9 @@ app.delete("/api/jobs/:id", (req, res) => {
 // ---------- AI: JSON endpoints ----------
 
 function errorMessage(err: unknown): { status: number; message: string } {
-  if (err instanceof ai.AIError) return { status: 422, message: err.message };
-  if (err instanceof Anthropic.AuthenticationError) return { status: 401, message: "Anthropic API key is invalid or missing." };
-  if (err instanceof Anthropic.RateLimitError) return { status: 429, message: "Rate limited by the Anthropic API — wait a moment and retry." };
-  if (err instanceof Anthropic.BadRequestError) return { status: 400, message: `Request rejected: ${err.message}` };
-  if (err instanceof Anthropic.APIError) return { status: 502, message: `Anthropic API error (${err.status ?? "network"}): ${err.message}` };
+  if (err instanceof ai.AIError) return { status: err.status, message: err.message };
+  const known = ai.providerErrorMessage(err);
+  if (known) return known;
   console.error(err);
   return { status: 500, message: "Something went wrong." };
 }
@@ -139,5 +136,5 @@ if (fs.existsSync(dist)) {
 
 const port = Number(process.env.PORT ?? 8787);
 app.listen(port, () => {
-  console.log(`Job research API on http://localhost:${port}  (model: ${ai.MODEL}${ai.DEMO ? ", DEMO MODE — set ANTHROPIC_API_KEY for live AI" : ""})`);
+  console.log(`Job research API on http://localhost:${port}  (${ai.PROVIDER}: ${ai.MODEL}${ai.DEMO ? ", DEMO MODE — set ANTHROPIC_API_KEY or XAI_API_KEY for live AI" : ""})`);
 });

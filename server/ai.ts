@@ -1,47 +1,40 @@
-import Anthropic from "@anthropic-ai/sdk";
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import type { Job, MatchAnalysis, Profile } from "./store.js";
+import { AIError, type ChatMessage, type Emit, type Provider } from "./providers/types.js";
+import { createClaude, claudeErrorMessage } from "./providers/claude.js";
+import { createGrok, grokErrorMessage } from "./providers/grok.js";
 
-type BetaMessage = Anthropic.Beta.BetaMessage;
-type BetaMessageParam = Anthropic.Beta.BetaMessageParam;
-type BetaToolUnion = Anthropic.Beta.BetaToolUnion;
+export { AIError, type Emit, type StreamEvent } from "./providers/types.js";
 
-export const MODEL = process.env.CLAUDE_MODEL ?? "claude-opus-5-5";
+// Provider: AI_PROVIDER=claude|grok. If unset, use whichever key is present (Claude first).
+const hasClaudeKey = !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
+const hasGrokKey = !!process.env.XAI_API_KEY;
+export const PROVIDER: "claude" | "grok" =
+  process.env.AI_PROVIDER === "grok" || process.env.AI_PROVIDER === "claude"
+    ? process.env.AI_PROVIDER
+    : !hasClaudeKey && hasGrokKey
+      ? "grok"
+      : "claude";
+
+export const MODEL =
+  PROVIDER === "grok"
+    ? process.env.GROK_MODEL ?? "grok-4-1-fast-reasoning"
+    : process.env.CLAUDE_MODEL ?? "claude-opus-5-5";
 
 // Demo mode returns canned data so the UI works without credentials.
 // Set DEMO_MODE=0 to force live mode (e.g. when using an `ant auth login` profile).
 export const DEMO =
   process.env.DEMO_MODE === "1" ||
-  (process.env.DEMO_MODE !== "0" && !process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN);
+  (process.env.DEMO_MODE !== "0" && !(PROVIDER === "grok" ? hasGrokKey : hasClaudeKey));
 
-const client = DEMO ? (null as unknown as Anthropic) : new Anthropic();
+const ai: Provider = DEMO
+  ? (null as unknown as Provider)
+  : PROVIDER === "grok"
+    ? createGrok(MODEL)
+    : createClaude(MODEL);
 
-// Server-side refusal fallback: if the model declines, the API re-runs the
-// request on a fallback model it picks by refusal category.
-const COMMON = {
-  model: MODEL,
-  betas: ["server-side-fallback-2026-07-01"] as Anthropic.Beta.AnthropicBeta[],
-  fallbacks: "default" as const,
-};
-
-const WEB_SEARCH: BetaToolUnion = { type: "web_search_20260209", name: "web_search", max_uses: 6 };
-
-export type StreamEvent =
-  | { type: "text"; text: string }
-  | { type: "status"; text: string }
-  | { type: "source"; title: string; url: string }
-  | { type: "result"; data: unknown }
-  | { type: "error"; message: string }
-  | { type: "done" };
-export type Emit = (e: StreamEvent) => void;
-
-export class AIError extends Error {}
-
-function assertNotRefused(msg: BetaMessage) {
-  if (msg.stop_reason === "refusal") {
-    throw new AIError("Claude declined this request. Try rephrasing it.");
-  }
+export function providerErrorMessage(err: unknown) {
+  return claudeErrorMessage(err) ?? grokErrorMessage(err);
 }
 
 // ---------- context builders ----------
@@ -109,21 +102,14 @@ const AnalysisSchema = z.object({
 export async function analyzeJob(profile: Profile, job: Job): Promise<MatchAnalysis> {
   if (DEMO) return { ...demo.analysis(job), analyzedAt: new Date().toISOString() };
 
-  const res = await client.beta.messages.parse({
-    ...COMMON,
-    max_tokens: 16000,
-    output_config: { effort: "high", format: betaZodOutputFormat(AnalysisSchema) },
+  const out = await ai.structured({
+    name: "job_fit_analysis",
+    schema: AnalysisSchema,
+    effort: "high",
     system: COACH_SYSTEM,
-    messages: [
-      {
-        role: "user",
-        content: `${profileBlock(profile)}\n\n${jobBlock(job)}\n\nAnalyze how well this candidate fits this job. Be calibrated: 85+ means a strong, interview-likely fit; below 50 means a long shot.`,
-      },
-    ],
+    prompt: `${profileBlock(profile)}\n\n${jobBlock(job)}\n\nAnalyze how well this candidate fits this job. Be calibrated: 85+ means a strong, interview-likely fit; below 50 means a long shot.`,
   });
-  assertNotRefused(res);
-  if (!res.parsed_output) throw new AIError("Claude returned an analysis that couldn't be parsed. Try again.");
-  return { ...res.parsed_output, analyzedAt: new Date().toISOString() };
+  return { ...out, analyzedAt: new Date().toISOString() };
 }
 
 // ---------- AI suggestions across the whole search (structured) ----------
@@ -153,54 +139,13 @@ export type Suggestions = z.infer<typeof SuggestionsSchema>;
 export async function suggest(profile: Profile, jobs: Job[]): Promise<Suggestions> {
   if (DEMO) return demo.suggestions(jobs);
 
-  const res = await client.beta.messages.parse({
-    ...COMMON,
-    max_tokens: 16000,
-    output_config: { effort: "medium", format: betaZodOutputFormat(SuggestionsSchema) },
+  return ai.structured({
+    name: "job_search_suggestions",
+    schema: SuggestionsSchema,
+    effort: "medium",
     system: COACH_SYSTEM,
-    messages: [
-      {
-        role: "user",
-        content: `Today is ${new Date().toDateString()}.\n\n${profileBlock(profile)}\n\n<pipeline>\n${pipelineSummary(jobs)}\n</pipeline>\n\nReview this job search and give personalised suggestions. Flag stale applications that need a follow-up, saved jobs worth applying to, and gaps in the strategy.`,
-      },
-    ],
+    prompt: `Today is ${new Date().toDateString()}.\n\n${profileBlock(profile)}\n\n<pipeline>\n${pipelineSummary(jobs)}\n</pipeline>\n\nReview this job search and give personalised suggestions. Flag stale applications that need a follow-up, saved jobs worth applying to, and gaps in the strategy.`,
   });
-  assertNotRefused(res);
-  if (!res.parsed_output) throw new AIError("Claude returned suggestions that couldn't be parsed. Try again.");
-  return res.parsed_output;
-}
-
-// ---------- shared streaming loop ----------
-
-/**
- * Streams one assistant turn, forwarding text, web-search progress and
- * sources to `emit`. Re-issues the request on `pause_turn` (long server-tool
- * turns) and returns the final message.
- */
-async function streamTurn(
-  params: Omit<Anthropic.Beta.MessageCreateParamsStreaming, "stream">,
-  emit: Emit,
-): Promise<BetaMessage> {
-  let messages = params.messages;
-  for (let i = 0; i < 5; i++) {
-    const stream = client.beta.messages.stream({ ...params, messages });
-    for await (const ev of stream) {
-      if (ev.type === "content_block_start") {
-        const b = ev.content_block;
-        if (b.type === "server_tool_use" && b.name === "web_search") emit({ type: "status", text: "Searching the web…" });
-        if (b.type === "web_search_tool_result" && Array.isArray(b.content)) {
-          for (const r of b.content) emit({ type: "source", title: r.title, url: r.url });
-        }
-      } else if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") {
-        emit({ type: "text", text: ev.delta.text });
-      }
-    }
-    const msg = await stream.finalMessage();
-    assertNotRefused(msg);
-    if (msg.stop_reason !== "pause_turn") return msg;
-    messages = [...messages, { role: "assistant", content: msg.content }];
-  }
-  throw new AIError("The research took too many steps. Try a narrower question.");
 }
 
 // ---------- company research (streaming, web search) ----------
@@ -212,13 +157,11 @@ export async function researchCompany(
 ) {
   if (DEMO) return demo.stream(demo.research(input.company), emit, demo.sources(input.company));
 
-  await streamTurn(
+  await ai.stream(
     {
-      ...COMMON,
-      max_tokens: 64000,
-      output_config: { effort: "medium" },
+      effort: "medium",
+      webSearch: 6,
       system: `${COACH_SYSTEM}\nYou research companies for job seekers using web search. Prefer recent (last 12 months) and primary sources. Say clearly when information is uncertain or outdated.`,
-      tools: [WEB_SEARCH],
       messages: [
         {
           role: "user",
@@ -256,38 +199,6 @@ const DiscoveredJob = z.object({
 const DiscoverResult = z.object({ jobs: z.array(DiscoveredJob) });
 export type DiscoveredJob = z.infer<typeof DiscoveredJob>;
 
-const REPORT_TOOL: Anthropic.Beta.BetaTool = {
-  name: "report_jobs",
-  description: "Submit the final list of job postings you found. Call this exactly once, at the end.",
-  strict: true,
-  eager_input_streaming: true,
-  input_schema: {
-    type: "object",
-    additionalProperties: false,
-    required: ["jobs"],
-    properties: {
-      jobs: {
-        type: "array",
-        items: {
-          type: "object",
-          additionalProperties: false,
-          required: ["title", "company", "location", "url", "salary", "summary", "whyFit", "fitScore"],
-          properties: {
-            title: { type: "string" },
-            company: { type: "string" },
-            location: { type: "string" },
-            url: { type: "string", description: "Direct link to the posting" },
-            salary: { type: "string", description: "Salary range if listed, else empty string" },
-            summary: { type: "string", description: "1-2 sentence summary of the role" },
-            whyFit: { type: "string", description: "Why it fits this candidate specifically" },
-            fitScore: { type: "integer", description: "Rough 0-100 fit estimate" },
-          },
-        },
-      },
-    },
-  },
-};
-
 export async function discoverJobs(profile: Profile, query: string, emit: Emit) {
   if (DEMO) {
     emit({ type: "status", text: "Searching the web… (demo)" });
@@ -295,14 +206,16 @@ export async function discoverJobs(profile: Profile, query: string, emit: Emit) 
     return;
   }
 
-  const msg = await streamTurn(
+  const res = await ai.stream(
     {
-      ...COMMON,
-      max_tokens: 64000,
-      output_config: { effort: "medium" },
+      effort: "medium",
+      webSearch: 6,
+      reportTool: {
+        name: "report_jobs",
+        description: "Submit the final list of job postings you found. Call this exactly once, at the end.",
+        schema: DiscoverResult,
+      },
       system: `${COACH_SYSTEM}\nYou find currently open job postings using web search. Only include postings you actually found in search results, with their real URLs. Prefer company career pages and major job boards; skip postings that look expired.`,
-      tools: [WEB_SEARCH, REPORT_TOOL],
-      tool_choice: { type: "auto" },
       messages: [
         {
           role: "user",
@@ -313,15 +226,14 @@ export async function discoverJobs(profile: Profile, query: string, emit: Emit) 
     emit,
   );
 
-  const call = msg.content.find((b) => b.type === "tool_use" && b.name === "report_jobs");
-  if (!call || call.type !== "tool_use") {
-    if (msg.stop_reason === "max_tokens") throw new AIError("The search response was cut off. Try a narrower query.");
+  if (res.toolInput === undefined) {
+    if (res.truncated) throw new AIError("The search response was cut off. Try a narrower query.");
     emit({ type: "result", data: { jobs: [] } });
     return;
   }
-  // With eager input streaming the API doesn't validate tool input, so we do.
-  const parsed = DiscoverResult.safeParse(call.input);
-  if (!parsed.success) throw new AIError("Claude's job list came back malformed. Try again.");
+  // Tool input isn't guaranteed valid when streamed, so validate it.
+  const parsed = DiscoverResult.safeParse(res.toolInput);
+  if (!parsed.success) throw new AIError("The job list came back malformed. Try again.");
   emit({ type: "result", data: parsed.data });
 }
 
@@ -330,11 +242,9 @@ export async function discoverJobs(profile: Profile, query: string, emit: Emit) 
 export async function coverLetter(profile: Profile, job: Job, tone: string, emit: Emit) {
   if (DEMO) return demo.stream(demo.coverLetter(profile, job), emit);
 
-  await streamTurn(
+  await ai.stream(
     {
-      ...COMMON,
-      max_tokens: 64000,
-      output_config: { effort: "medium" },
+      effort: "medium",
       system: `${COACH_SYSTEM}\nYou write cover letters that sound like a real, specific person — no clichés ("I am writing to express my interest"), no invented facts, under 350 words.`,
       messages: [
         {
@@ -351,24 +261,15 @@ export async function coverLetter(profile: Profile, job: Job, tone: string, emit
 
 // ---------- coach chat (streaming, can search the web) ----------
 
-export async function chat(
-  profile: Profile,
-  jobs: Job[],
-  history: { role: "user" | "assistant"; content: string }[],
-  emit: Emit,
-) {
+export async function chat(profile: Profile, jobs: Job[], history: ChatMessage[], emit: Emit) {
   if (DEMO) return demo.stream(demo.chat(history.at(-1)?.content ?? ""), emit);
 
-  const messages: BetaMessageParam[] = history.map((m) => ({ role: m.role, content: m.content }));
-  await streamTurn(
+  await ai.stream(
     {
-      ...COMMON,
-      max_tokens: 64000,
-      output_config: { effort: "medium" },
-      cache_control: { type: "ephemeral" },
+      effort: "medium",
+      webSearch: 3,
       system: `${COACH_SYSTEM}\nUse web search only when the question needs current facts (salaries, company news, market trends).\n\n${profileBlock(profile)}\n\n<pipeline>\n${pipelineSummary(jobs)}\n</pipeline>`,
-      tools: [{ ...WEB_SEARCH, max_uses: 3 } as BetaToolUnion],
-      messages,
+      messages: history,
     },
     emit,
   );
@@ -404,7 +305,7 @@ const demo = {
   suggestions(jobs: Job[]): Suggestions {
     const stale = jobs.find((j) => j.status === "applied");
     return {
-      summary: "Demo mode — add ANTHROPIC_API_KEY to get real, personalised suggestions. Your pipeline is early; focus on volume of quality applications and referrals.",
+      summary: "Demo mode — add an API key (ANTHROPIC_API_KEY or XAI_API_KEY) to get real, personalised suggestions. Your pipeline is early; focus on volume of quality applications and referrals.",
       nextActions: [
         ...(stale ? [{ jobId: stale.id, title: `Follow up with ${stale.company}`, detail: "It's been a while since you applied. Send a short, specific follow-up to the recruiter.", priority: "high" as const }] : []),
         { jobId: null, title: "Finish your profile", detail: "Paste your full resume so suggestions can reference real experience.", priority: "high" },
@@ -432,5 +333,5 @@ const demo = {
   }),
   coverLetter: (p: Profile, j: Job) =>
     `Dear ${j.company} hiring team,\n\n(Demo cover letter — add an API key for a real one.)\n\nI'd love to bring my experience building end-to-end AI applications to the ${j.title} role...\n\nBest,\n${p.name || "Your Name"}`,
-  chat: (q: string) => `**Demo mode** — you asked: _${q}_\n\nAdd \`ANTHROPIC_API_KEY\` to \`.env\` and restart to chat with the real coach.`,
+  chat: (q: string) => `**Demo mode** — you asked: _${q}_\n\nAdd \`ANTHROPIC_API_KEY\` or \`XAI_API_KEY\` to \`.env\` and restart to chat with the real coach.`,
 };
