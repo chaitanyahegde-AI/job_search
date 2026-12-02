@@ -25,6 +25,7 @@ export function createGemini(model: string): Provider {
   const provider: Provider = {
     id: "gemini",
     model,
+    webSearch: true,
 
     async structured(req) {
       const res = await ai.models.generateContent({

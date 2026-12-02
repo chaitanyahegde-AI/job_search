@@ -25,6 +25,7 @@ export function createGrok(model: string): Provider {
   return {
     id: "grok",
     model,
+    webSearch: true,
 
     async structured(req) {
       const res = await client.responses.create({

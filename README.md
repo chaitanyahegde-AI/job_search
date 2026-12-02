@@ -1,41 +1,48 @@
-# Job Scout: AI job research
+# ShadowMe
 
-A personal job-search command center powered by AI: **Google Gemini** (free tier), **xAI Grok** or **Claude**. Track applications, score every job against your resume, research companies from live web sources, find new postings, and get suggestions on what to do next.
+An AI workspace for **both sides of the interview table**, running on a **free local AI engine**: no API keys, no bills, no rate limits.
 
-## Features
+- **Job seekers:** resume review (ATS score, section feedback, bullet rewrites), AI mock interviews with voice, job-fit analysis, application tracker, cover letters, AI coach.
+- **Interviewers & recruiters:** create roles, bulk-upload resumes, AI screening with must-have evidence, tailored interview kits, live answer scoring with follow-up questions, hiring recommendation.
 
-| | |
-|---|---|
-| **Dashboard** | Pipeline stats plus **AI suggestions**: what to do this week, stale applications to follow up, roles you're overlooking, skills to build, and ready-made search queries |
-| **Pipeline** | Kanban board (saved → applied → interview → offer / rejected) with drag-and-drop |
-| **Fit analysis** | 0–100 match score, strengths, gaps, missing keywords, tailored resume bullets, likely interview questions, red flags |
-| **Company research** | Web-searched briefing (news, culture, interview process, pay signals, how to pitch yourself) with sources, saved to the job |
-| **Cover letters** | Streamed, tone-selectable, and they use the company research when you've run it |
-| **Discover** | Describe what you want; Claude searches the web for open postings and ranks them against your profile. Add any of them to the pipeline in one click |
-| **AI Coach** | Chat that knows your resume and pipeline and can look up salaries and market info |
+## Setup
 
-## Quick start
+1. **Install Ollama** (free) from https://ollama.com/download and start it.
+2. **Download the AI model** (about 3 GB, one time):
+   ```bash
+   ollama pull gemma3:4b
+   ```
+3. **Install and run the app:**
+   ```bash
+   npm install
+   npm run dev
+   ```
+4. Open http://localhost:5173
 
-```bash
-npm install
-cp .env.example .env   # add GEMINI_API_KEY, XAI_API_KEY or ANTHROPIC_API_KEY
-npm run dev            # API on :8787, UI on http://localhost:5173
-```
+On Windows PowerShell 5, run each command on its own line (`&&` isn't supported there).
 
-On Windows PowerShell 5, run the commands one per line (`&&` isn't supported there), and use `copy` instead of `cp`.
+### Choosing a model
 
-Without an API key the app runs in **demo mode** with sample AI responses, so you can try the UI first.
+| Model | Download | Good for |
+|---|---|---|
+| `gemma3:4b` (default) | ~3 GB | Most laptops (8 GB+ RAM) |
+| `gemma3:12b` | ~8 GB | Better answers if you have 16 GB+ RAM or a GPU |
+| `llama3.2:3b` | ~2 GB | Low-memory machines |
 
-Production: `npm run build && npm start`, then open http://localhost:8787.
+Pull it with `ollama pull <model>` and set `OLLAMA_MODEL=<model>` in `.env`. Local models take longer than cloud ones (often 10–60 s per answer on a laptop), but you can run them as often as you like.
+
+### Optional: live web search
+
+"Find jobs" and "Company research" work offline. Find jobs gives you ready-made LinkedIn, Indeed and Google Jobs searches, and Company research uses the model's own knowledge. To search the live web instead, add one cloud key (`GEMINI_API_KEY`, `XAI_API_KEY` or `ANTHROPIC_API_KEY`) to `.env`. It's used only for those two features. See `.env.example`.
 
 ## How it works
 
-- **Frontend:** React + Vite (`src/`)
-- **Backend:** Express + TypeScript (`server/`). Data is stored in `data/db.json` (git-ignored).
-- **AI** (`server/ai.ts`): prompts and schemas, shared by three providers in `server/providers/`:
-  - **Gemini** (`gemini.ts`): `@google/genai` with Google Search grounding and `responseJsonSchema` structured output. Job discovery runs a grounded search pass, then a structured extraction pass. Default model `gemini-3.8-flash` (set `GEMINI_MODEL` to change). Get a free key at https://aistudio.google.com/apikey.
-  - **Grok** (`grok.ts`): xAI's Responses API through the `openai` SDK at `https://api.x.ai/v1`, with the server-side `web_search` tool, JSON-schema structured output and a strict function tool for job discovery. Default model `grok-4-1-fast-reasoning` (set `GROK_MODEL` to change).
-  - **Claude** (`claude.ts`): Anthropic SDK on `claude-opus-5-5` (set `CLAUDE_MODEL` to change), with structured outputs, server-side web search and refusal fallback.
-- Server-Sent Events stream results to the UI.
+- **Frontend:** React, Vite and Tailwind CSS (`src/`). The landing page is at `/`, the job-seeker app at `/#/app`, the hiring app at `/#/hire`.
+- **Backend:** Express and TypeScript (`server/`). Data lives in `data/db.json` on your machine (git-ignored).
+- **AI** (`server/ai.ts`): prompts and JSON schemas shared by the providers in `server/providers/`:
+  - `ollama.ts`: the default local engine, using structured JSON output and streaming.
+  - `gemini.ts`, `grok.ts`, `claude.ts`: optional cloud engines with web search.
+- **Resumes:** PDF (`unpdf`), DOCX (`mammoth`), TXT and MD are parsed on the server (`server/resume.ts`).
+- **Voice interviews** use the browser's built-in speech recognition and text-to-speech (Chrome or Edge for voice answers).
 
-The provider is picked from whichever key is in `.env`, or explicitly with `AI_PROVIDER=gemini|grok|claude`.
+AI feedback is guidance, not a guarantee. Hiring assessments are instructed to ignore protected characteristics, but a person should always make the final decision.

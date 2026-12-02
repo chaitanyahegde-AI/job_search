@@ -37,8 +37,10 @@ export interface StreamResult {
 }
 
 export interface Provider {
-  id: "claude" | "grok" | "gemini";
+  id: "ollama" | "claude" | "grok" | "gemini";
   model: string;
+  /** Whether the provider can search the web (local models can't). */
+  webSearch: boolean;
   structured<T>(req: StructuredRequest<T>): Promise<T>;
   stream(req: StreamRequest, emit: Emit): Promise<StreamResult>;
 }

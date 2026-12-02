@@ -1,112 +1,56 @@
-import { useCallback, useEffect, useState } from "react";
-import { api, type Job, type Profile } from "./api";
-import { Dashboard } from "./pages/Dashboard";
-import { Pipeline } from "./pages/Pipeline";
-import { JobDetail } from "./pages/JobDetail";
-import { Discover } from "./pages/Discover";
-import { Research } from "./pages/Research";
-import { Coach } from "./pages/Coach";
-import { ProfilePage } from "./pages/Profile";
+import { AppProvider, useApp } from "./state";
+import { useRoute } from "./router";
+import { Landing } from "./pages/Landing";
+import { Shell } from "./layouts/Shell";
+import { Dashboard } from "./pages/seeker/Dashboard";
+import { Pipeline } from "./pages/seeker/Pipeline";
+import { JobDetail } from "./pages/seeker/JobDetail";
+import { ResumeStudio } from "./pages/seeker/Resume";
+import { Interviews } from "./pages/seeker/Interviews";
+import { Discover } from "./pages/seeker/Discover";
+import { Research } from "./pages/seeker/Research";
+import { Coach } from "./pages/seeker/Coach";
+import { ProfilePage } from "./pages/seeker/Profile";
+import { Roles } from "./pages/hire/Roles";
+import { RoleDetail } from "./pages/hire/RoleDetail";
+import { CandidateDetail } from "./pages/hire/CandidateDetail";
 
-export type Page = "dashboard" | "pipeline" | "discover" | "research" | "coach" | "profile";
+function Routes() {
+  const [area, page, a, b] = useRoute();
+  const { jobs, openJobId, openJob } = useApp();
+  const job = jobs.find((j) => j.id === openJobId);
 
-const NAV: { id: Page; label: string; icon: string }[] = [
-  { id: "dashboard", label: "Dashboard", icon: "◎" },
-  { id: "pipeline", label: "Pipeline", icon: "▤" },
-  { id: "discover", label: "Discover", icon: "⌕" },
-  { id: "research", label: "Research", icon: "◈" },
-  { id: "coach", label: "AI Coach", icon: "✦" },
-  { id: "profile", label: "Profile", icon: "◉" },
-];
-
-export interface AppCtx {
-  jobs: Job[];
-  profile: Profile | null;
-  refresh: () => Promise<void>;
-  upsertJob: (j: Job) => void;
-  openJob: (id: string) => void;
-  go: (p: Page) => void;
-  setProfile: (p: Profile) => void;
+  if (area === "app") {
+    return (
+      <Shell mode="seeker" page={page ?? "dashboard"}>
+        {(!page || page === "dashboard") && <Dashboard />}
+        {page === "pipeline" && <Pipeline />}
+        {page === "resume" && <ResumeStudio />}
+        {page === "interview" && <Interviews sessionId={a} />}
+        {page === "discover" && <Discover />}
+        {page === "research" && <Research />}
+        {page === "coach" && <Coach />}
+        {page === "profile" && <ProfilePage />}
+        {job && <JobDetail key={job.id} job={job} onClose={() => openJob(null)} />}
+      </Shell>
+    );
+  }
+  if (area === "hire") {
+    return (
+      <Shell mode="hire" page={page ?? "roles"}>
+        {(!page || page === "roles") && !a && <Roles />}
+        {page === "roles" && a && !b && <RoleDetail roleId={a} />}
+        {page === "roles" && a && b && <CandidateDetail roleId={a} candId={b} />}
+      </Shell>
+    );
+  }
+  return <Landing />;
 }
 
 export default function App() {
-  const [page, setPage] = useState<Page>(() => (location.hash.slice(1) as Page) || "dashboard");
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [status, setStatus] = useState<{ demo: boolean; model: string } | null>(null);
-
-  const refresh = useCallback(async () => {
-    const [j, p] = await Promise.all([api.listJobs(), api.getProfile()]);
-    setJobs(j);
-    setProfile(p);
-  }, []);
-
-  useEffect(() => {
-    refresh();
-    api.status().then(setStatus).catch(() => {});
-  }, [refresh]);
-
-  useEffect(() => {
-    location.hash = page;
-  }, [page]);
-
-  const ctx: AppCtx = {
-    jobs,
-    profile,
-    refresh,
-    upsertJob: (j) => setJobs((all) => (all.some((x) => x.id === j.id) ? all.map((x) => (x.id === j.id ? j : x)) : [j, ...all])),
-    openJob: setOpenId,
-    go: setPage,
-    setProfile,
-  };
-
-  const openJob = jobs.find((j) => j.id === openId);
-  const profileEmpty = profile && !profile.resume.trim();
-
   return (
-    <div className="app">
-      <aside className="sidebar">
-        <div className="brand">
-          <span className="logo">◆</span>
-          <div>
-            <strong>Job Scout</strong>
-            <small>AI job research</small>
-          </div>
-        </div>
-        <nav>
-          {NAV.map((n) => (
-            <button key={n.id} className={`nav-item ${page === n.id ? "active" : ""}`} onClick={() => setPage(n.id)}>
-              <span className="nav-icon" aria-hidden>
-                {n.icon}
-              </span>
-              {n.label}
-              {n.id === "pipeline" && jobs.length > 0 && <span className="badge">{jobs.length}</span>}
-            </button>
-          ))}
-        </nav>
-        {status && (
-          <div className={`model-pill ${status.demo ? "demo" : ""}`} title={status.demo ? "No API key found: AI responses are sample data" : `Using ${status.model}`}>
-            {status.demo ? "Demo mode" : status.model}
-          </div>
-        )}
-      </aside>
-
-      <main className="main">
-        {profileEmpty && page !== "profile" && (
-          <div className="banner">
-            Add your resume in <button className="link" onClick={() => setPage("profile")}>Profile</button> so every AI feature is personalised to you.
-          </div>
-        )}
-        {page === "dashboard" && <Dashboard ctx={ctx} />}
-        {page === "pipeline" && <Pipeline ctx={ctx} />}
-        {page === "discover" && <Discover ctx={ctx} />}
-        {page === "research" && <Research ctx={ctx} />}
-        {page === "coach" && <Coach ctx={ctx} />}
-        {page === "profile" && <ProfilePage ctx={ctx} />}
-      </main>
-
-      {openJob && <JobDetail key={openJob.id} job={openJob} ctx={ctx} onClose={() => setOpenId(null)} />}
-    </div>
+    <AppProvider>
+      <Routes />
+    </AppProvider>
   );
 }

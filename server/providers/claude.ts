@@ -22,6 +22,7 @@ export function createClaude(model: string): Provider {
   return {
     id: "claude",
     model,
+    webSearch: true,
 
     async structured(req) {
       const res = await client.beta.messages.parse({
