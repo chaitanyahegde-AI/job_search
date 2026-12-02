@@ -407,4 +407,5 @@ app.listen(port, async () => {
   console.log(`ShadowMe API on http://localhost:${port}  (AI: ${ai.engine.provider} / ${ai.engine.model}${web})`);
   const h = await ai.engineHealth();
   if (!h.ok) console.warn(`  ⚠ ${h.message}`);
+  else ai.warmup();
 });

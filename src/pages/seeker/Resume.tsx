@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type ResumeReview } from "../../api";
 import { useApp } from "../../state";
-import { Badge, BulletList, Button, Card, CopyButton, EmptyState, ErrorBox, FileDrop, Icon, PageHeader, ScoreBar, ScoreNumber, ScoreRing, Textarea, cx, useAction } from "../../components/ui";
+import { Badge, BulletList, Button, Card, CopyButton, Elapsed, EmptyState, ErrorBox, FileDrop, Icon, PageHeader, ScoreBar, ScoreNumber, ScoreRing, Textarea, cx, useAction } from "../../components/ui";
 
 export function ResumeStudio() {
   const { profile, setProfile } = useApp();
@@ -69,7 +69,11 @@ export function ResumeStudio() {
         <div className="space-y-6 lg:col-span-3">
           <ErrorBox message={ai.error} />
           {!review && !ai.busy && <EmptyState icon={<Icon name="description" className="text-3xl" />} title="No review yet" body="Upload or paste your resume, then click Review my resume. Reviews run on your local AI, so you can re-run them as often as you like." />}
-          {ai.busy && !review && <Card><p className="text-sm text-zinc-500">Reviewing… local models can take 20–60 seconds on a laptop.</p></Card>}
+          {ai.busy && (
+            <Card>
+              <Elapsed running />
+            </Card>
+          )}
           {review && <ReviewView review={review} />}
         </div>
       </div>

@@ -442,6 +442,25 @@ export function useStream() {
   return { text, status, sources, result, error, running, run, stop, setText, setError };
 }
 
+/** Live "12s" counter while something is running, with a hint once it gets slow. */
+export function Elapsed({ running, slowHint = "Local AI on a laptop can take up to a minute. The first request after starting is the slowest." }: { running: boolean; slowHint?: string }) {
+  const [secs, setSecs] = useState(0);
+  useEffect(() => {
+    if (!running) return setSecs(0);
+    const t0 = Date.now();
+    const iv = setInterval(() => setSecs(Math.floor((Date.now() - t0) / 1000)), 500);
+    return () => clearInterval(iv);
+  }, [running]);
+  if (!running) return null;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2 text-sm text-zinc-500">
+      <Spinner />
+      <span className="tabular-nums">Working… {secs}s</span>
+      {secs >= 15 && <span className="text-xs">{slowHint}</span>}
+    </span>
+  );
+}
+
 /** Runs an async action with loading + error state. */
 export function useAction() {
   const [busy, setBusy] = useState(false);

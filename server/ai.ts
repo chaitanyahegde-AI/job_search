@@ -65,6 +65,15 @@ export function providerErrorMessage(err: unknown) {
   );
 }
 
+/** Preloads the local model in the background (no-op for cloud providers). */
+export function warmup() {
+  if (!ai.warmup) return;
+  const t = Date.now();
+  ai.warmup()
+    .then(() => console.log(`  ✓ ${ai.model} loaded in ${((Date.now() - t) / 1000).toFixed(1)}s`))
+    .catch(() => {});
+}
+
 /** Live check that the local engine is reachable and the model is downloaded. */
 export async function engineHealth(): Promise<{ ok: boolean; message?: string }> {
   if (ai.id !== "ollama") return { ok: true };
@@ -92,7 +101,7 @@ function profileBlock(p: Profile) {
     `Target roles: ${p.targetRoles || "(not set)"}`,
     `Preferred locations: ${p.locations || "(not set)"}`,
     `Preferences / constraints: ${p.preferences || "(not set)"}`,
-    `<resume>\n${p.resume || "(no resume provided)"}\n</resume>`,
+    `<resume>\n${p.resume ? p.resume.slice(0, 12_000) : "(no resume provided)"}\n</resume>`,
     `</candidate_profile>`,
   ].join("\n");
 }

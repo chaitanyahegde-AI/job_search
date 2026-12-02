@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { api, type InterviewSession, type InterviewSetup } from "../../api";
 import { useApp } from "../../state";
 import { href, navigate } from "../../router";
-import { Badge, BulletList, Button, Card, EmptyState, ErrorBox, Field, Icon, Input, Markdown, PageHeader, ScoreBar, ScoreNumber, ScorePill, ScoreRing, SectionLabel, Select, Spinner, Textarea, ThemeToggle, cx, useAction, useStream } from "../../components/ui";
+import { Badge, BulletList, Button, Card, Elapsed, EmptyState, ErrorBox, Field, Icon, Input, Markdown, PageHeader, ScoreBar, ScoreNumber, ScorePill, ScoreRing, SectionLabel, Select, Spinner, Textarea, ThemeToggle, cx, useAction, useStream } from "../../components/ui";
 
 export function Interviews({ sessionId }: { sessionId?: string }) {
   return sessionId ? <Session key={sessionId} id={sessionId} /> : <Overview />;
@@ -323,6 +323,7 @@ function Session({ id }: { id: string }) {
           <Button size="lg" icon="insights" onClick={getFeedback} loading={grade.busy}>
             {grade.busy ? "Grading your answers…" : "Get my feedback report"}
           </Button>
+          <Elapsed running={grade.busy} />
         </div>
       ) : (
         <form onSubmit={submit} className="mt-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-zinc-200 dark:bg-ink dark:ring-zinc-800">

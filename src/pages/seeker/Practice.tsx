@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type PracticeProblem, type PracticeState } from "../../api";
 import { useApp } from "../../state";
 import { href } from "../../router";
-import { Button, Card, EmptyState, ErrorBox, Field, Icon, Input, PageHeader, Select, Spinner, cx, useAction } from "../../components/ui";
+import { Button, Card, Elapsed, EmptyState, ErrorBox, Field, Icon, Input, PageHeader, Select, Spinner, cx, useAction } from "../../components/ui";
 
 const DIFF_STYLE: Record<PracticeProblem["difficulty"], string> = {
   Easy: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300",
@@ -99,6 +99,7 @@ export function Practice() {
               <Button className="w-full" size="lg" icon="auto_awesome" onClick={suggest} loading={ai.busy}>
                 {problems.length ? "Suggest new problems" : "Suggest problems"}
               </Button>
+              <div className="text-center"><Elapsed running={ai.busy} /></div>
               {note && <p className="text-center text-sm text-zinc-500">{note}</p>}
               {!profile?.resume.trim() && (
                 <p className="text-center text-sm text-zinc-500">

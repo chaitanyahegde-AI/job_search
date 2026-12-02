@@ -8,26 +8,41 @@ import { AIError, jsonSchema, type Emit, type Provider, type StreamRequest } fro
 export function createOllama(model: string): Provider {
   const host = process.env.OLLAMA_HOST ?? "http://127.0.0.1:11434";
   const ollama = new Ollama({ host });
-  // Ollama's default context window is small and silently truncates long
-  // prompts (resume + job description), so ask for a bigger one.
-  const options = { num_ctx: Number(process.env.OLLAMA_NUM_CTX ?? 16384) };
+  // Context window: Ollama's default (2-4k) silently truncates a resume + job
+  // description, but a huge window makes every request slower on a CPU.
+  // Use 8k (fits nearly every prompt) and only go to 16k for very long input.
+  // Changing num_ctx forces Ollama to reload the model, so keep it stable.
+  const fixedCtx = process.env.OLLAMA_NUM_CTX ? Number(process.env.OLLAMA_NUM_CTX) : 0;
+  const ctxFor = (...texts: string[]) => {
+    if (fixedCtx) return fixedCtx;
+    const approxTokens = texts.reduce((n, t) => n + t.length, 0) / 3.2 + 3500; // prompt + room for the answer
+    return approxTokens > 8192 ? 16384 : 8192;
+  };
+  // Keep the model loaded between requests (Ollama's default unloads after 5 idle minutes).
+  const keep_alive = process.env.OLLAMA_KEEP_ALIVE ?? "30m";
 
   return {
     id: "ollama",
     model,
     webSearch: false,
 
+    /** Loads the model into memory ahead of the first real request. */
+    async warmup() {
+      await ollama.generate({ model, prompt: "", keep_alive, options: { num_ctx: fixedCtx || 8192 } });
+    },
+
     async structured(req) {
       const res = await ollama.chat({
         model,
-        options: { ...options, temperature: 0.3 },
+        keep_alive,
+        options: { num_ctx: ctxFor(req.system, req.prompt), num_predict: 3072, temperature: 0.3 },
         format: jsonSchema(req.schema),
         messages: [
           { role: "system", content: `${req.system}\n\nRespond with JSON only.` },
           { role: "user", content: req.prompt },
         ],
       });
-      if (res.done_reason === "length") throw new AIError("The local model's answer was cut off. Try again, or raise OLLAMA_NUM_CTX.");
+      if (res.done_reason === "length") throw new AIError("The local model's answer was too long and got cut off. Please try again.");
       let raw: unknown;
       try {
         raw = JSON.parse(res.message.content);
@@ -45,7 +60,8 @@ export function createOllama(model: string): Provider {
       const stream = await ollama.chat({
         model,
         stream: true,
-        options,
+        keep_alive,
+        options: { num_ctx: ctxFor(req.system, ...req.messages.map((m) => m.content)), num_predict: 2048 },
         messages: [
           { role: "system", content: req.system },
           ...req.messages.map((m) => ({ role: m.role, content: m.content })),

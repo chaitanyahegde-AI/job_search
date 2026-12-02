@@ -42,6 +42,8 @@ export interface Provider {
   /** Whether the provider can search the web (local models can't). */
   webSearch: boolean;
   structured<T>(req: StructuredRequest<T>): Promise<T>;
+  /** Optional: preload the model so the first request isn't slow. */
+  warmup?(): Promise<void>;
   stream(req: StreamRequest, emit: Emit): Promise<StreamResult>;
 }
 
